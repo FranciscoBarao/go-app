@@ -146,7 +146,8 @@ Goal: introduce user accounts and personal/group game lists. Build on the existi
 
 - [ ] Finish user-management: register / login / JWT issuance
 - [ ] Shared auth middleware across services
-- [ ] Protect catalog write endpoints (currently unprotected)
+- [x] Protect catalog write endpoints (currently unprotected)
+  - 2026-12-04: oauth.Authorize on POST/PATCH/DELETE/Rate; GET/QUERY stay public. Any valid user-management token; roles later.
 - [ ] User model + roles (admin vs user)
 
 ### Phase 6.2 — Lists core
@@ -195,5 +196,5 @@ Prioritization uses priority buckets (High / Medium / Low / Very Low) mapped to 
 | Logging improvement    | 2026-10-18 | standard in core/docs/standards/logging.md; catalog stays on zerolog console output, rejects an unknown level, and attaches request_id in middleware.                                                                                                                                                                          |
 | Config loading         | 2026-10-18 | improved config-loading.md.                                                                                                                                                                                                                                                                                                    |
 | CI, commits, releases  | 2026-11-24 | Workflows: validate-pr, check (`catalog/**`), check-frontend (`frontend/**` only), tag, release. Standards: conventional-commits, branch-nomenclature, release. PR template. Skills: git-branch, git-pr, index in `core/ai/skills/README.md`. `vX.Y.Z` on merge to main. Squash settings still need applying in the GitHub UI. |
-| Bruno API client       | 2026-11-24 | Replaced `thunder-tests/` with `api-client/` (Catalog + User Management). Catalog requests match the slug API. OAuth token endpoints save `token`; Catalog Bearer is disabled by default. Committed Thunder token was not migrated. |
-
+| Bruno API client       | 2026-11-24 | Replaced `thunder-tests/` with `api-client/` (Catalog + User Management). Catalog requests match the slug API. OAuth token endpoints save `token`; Catalog writes send Bearer. Committed Thunder token was not migrated. |
+| Catalog write OAuth    | 2026-12-04 | Catalog POST/PATCH/DELETE/Rate require `oauth.Authorize`; GET/QUERY stay public. API tests mint a real access token. |

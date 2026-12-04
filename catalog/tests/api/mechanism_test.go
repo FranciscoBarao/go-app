@@ -35,6 +35,7 @@ func (suite *MechanismSuite) TestPostMechanism() {
 		Post("/api/mechanism").
 		JSON(`{"name":"test"}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusOK).
 		End()
@@ -62,6 +63,7 @@ func (suite *MechanismSuite) TestDeleteMechanism() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/mechanism/test").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusNoContent).
 		End()
@@ -124,6 +126,7 @@ func (suite *MechanismSuite) TestPostMechanism_DuplicateSlug() {
 		Post("/api/mechanism").
 		JSON(`{"name":"Trading"}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusConflict).
 		Body(`slug "trading" already in use; disambiguate the name: entry already exists` + "\n").
@@ -136,6 +139,7 @@ func (suite *MechanismSuite) TestPostMechanism_EmptyName() {
 		Post("/api/mechanism").
 		JSON(`{"name":""}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusBadRequest).
 		End()
@@ -149,6 +153,7 @@ func (suite *MechanismSuite) TestDeleteMechanism_NotFound() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/mechanism/missing").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusNotFound).
 		End()
@@ -162,6 +167,7 @@ func (suite *MechanismSuite) TestDeleteMechanism_StillReferenced() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/mechanism/trading").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusConflict).
 		Body(`mechanism "trading": still referenced` + "\n").
@@ -189,6 +195,17 @@ func (suite *MechanismSuite) TestGetMechanisms_StoreError() {
 		Expect(suite.T()).
 		Status(http.StatusInternalServerError).
 		Body("list mechanisms: internal error\n").
+		End()
+}
+
+func (suite *MechanismSuite) TestPostMechanism_Unauthorized() {
+	apitest.New().
+		HandlerFunc(suite.base.router.ServeHTTP).
+		Post("/api/mechanism").
+		JSON(`{"name":"test"}`).
+		Header("Content-Type", "application/json").
+		Expect(suite.T()).
+		Status(http.StatusUnauthorized).
 		End()
 }
 

@@ -104,6 +104,7 @@ func (suite *BoardGameSuite) TestDeleteBoardgameSuccess() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/boardgame/test").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusNoContent).
 		End()
@@ -340,12 +341,51 @@ func (suite *BoardGameSuite) TestGetBoardgames_StoreError() {
 		End()
 }
 
+func (suite *BoardGameSuite) TestRateBoardgame() {
+	suite.base.dbMock.EXPECT().
+		GetBoardgameBySlug(gomock.Any(), "catan").
+		Return(boardgame.Boardgame{Slug: "catan", Name: "Catan"}, nil)
+
+	apitest.New().
+		HandlerFunc(suite.base.router.ServeHTTP).
+		Post("/api/boardgame/catan/rate").
+		JSON(`{"username":"ada","value":8}`).
+		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
+		Expect(suite.T()).
+		Status(http.StatusOK).
+		End()
+}
+
 func (suite *BoardGameSuite) TestRateBoardgame_Unauthorized() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Post("/api/boardgame/catan/rate").
 		JSON(`{"username":"ada","value":8}`).
 		Header("Content-Type", "application/json").
+		Expect(suite.T()).
+		Status(http.StatusUnauthorized).
+		End()
+}
+
+func (suite *BoardGameSuite) TestPostBoardgame_Unauthorized() {
+	apitest.New().
+		HandlerFunc(suite.base.router.ServeHTTP).
+		Post("/api/boardgame").
+		JSON(`{"name":"test","min_players":1,"max_players":4}`).
+		Header("Content-Type", "application/json").
+		Expect(suite.T()).
+		Status(http.StatusUnauthorized).
+		End()
+}
+
+func (suite *BoardGameSuite) TestPostBoardgame_InvalidToken() {
+	apitest.New().
+		HandlerFunc(suite.base.router.ServeHTTP).
+		Post("/api/boardgame").
+		JSON(`{"name":"test","min_players":1,"max_players":4}`).
+		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer not-a-token").
 		Expect(suite.T()).
 		Status(http.StatusUnauthorized).
 		End()

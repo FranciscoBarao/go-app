@@ -1,6 +1,6 @@
 # API client
 
-Bruno collections for local HTTP against the running services. Each subdirectory is its own collection. 
+Bruno collections for local HTTP against the running services. Each subdirectory is its own collection.
 
 Install [Bruno](https://www.usebruno.com). Open a collection folder (the directory that contains `bruno.json`), not the `api-client/` parent.
 
@@ -17,10 +17,9 @@ User Management issues the OAuth token. Catalog does not share that collection's
 
 1. Run **Register** (optional) then **Login**, or **Client credentials**. Login and client-credentials scripts store `access_token` in User Management env `token`.
 2. Copy `token` into Catalog's `local` environment.
-3. On a Catalog write (or Rate), enable the disabled `Authorization: Bearer {{token}}` header, or switch that request's auth from none to inherit (collection Bearer).
+3. Catalog writes and Rate send `Authorization: Bearer {{token}}`. GET, GetAll, and QUERY stay public.
 
-Public GETs send no Authorization header.
-
+Catalog and user-management must share `OAUTH_KEY`.
 
 ## QUERY
 

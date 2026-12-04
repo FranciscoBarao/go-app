@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/oauth"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
@@ -107,10 +109,20 @@ func NewBase(t *testing.T) *Base {
 	route.AddMechanismRouter(router, oauthKey, mechanismController)
 	route.AddContributorRouter(router, oauthKey, contributorController)
 
+	provider := oauth.NewTokenProvider(oauth.NewSHA256RC4TokenSecurityProvider([]byte(oauthKey)))
+	encrypted, err := provider.CryptToken(&oauth.Token{
+		CreationDate: time.Now().UTC(),
+		ExpiresIn:    time.Hour,
+		Credential:   "ada",
+		Claims:       map[string]string{"username": "ada"},
+		TokenType:    oauth.UserToken,
+	})
+	require.NoError(t, err)
+
 	log.Debug().Msg("setup complete")
 	return &Base{
 		router:      router,
-		oauthHeader: oauthKey,
+		oauthHeader: encrypted,
 		dbMock:      mock,
 	}
 }

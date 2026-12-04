@@ -12,7 +12,7 @@ post {
 
 headers {
   Content-Type: application/json
-  ~Authorization: Bearer {{token}}
+  Authorization: Bearer {{token}}
 }
 
 body:json {
@@ -49,5 +49,5 @@ body:json {
 docs {
   Create taxonomy and the contributor first; unknown association slugs 404.
   Only name, min_players, and max_players are required.
-  Authorization is disabled; enable it or inherit collection Bearer to send {{token}}.
+  Requires Authorization: Bearer {{token}} from the User Management collection.
 }

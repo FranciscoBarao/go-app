@@ -99,9 +99,14 @@ These apply consistently across all endpoints unless noted otherwise.
 - **Soft by default.** `DELETE` sets `deleted_at` and hides the record from reads. Add `?hard=true` to remove it permanently.
 - **Cascade.** Deleting a base boardgame also deletes its expansions (soft or hard, matching the request).
 
+### Authentication
+
+GET, GetAll, and QUERY are public. POST, PATCH, DELETE, and Rate require `Authorization: Bearer` with a token from user-management (`POST /api/login` or `POST /api/auth`). Catalog and user-management must share `OAUTH_KEY`.
+
 ### Errors
 
 - `400 Bad Request` — invalid body, or a `name` that produces an empty slug (e.g. `"!!!"`).
+- `401 Unauthorized` — missing or invalid Bearer token on a write or Rate.
 - `404 Not Found` — unknown slug/id, or a referenced association that does not exist.
 - `409 Conflict` — slug already in use (disambiguate the name, e.g. add a year/edition), or attempting to give an expansion its own expansion.
 - `422 Unprocessable Entity` — malformed or invalid `sort`/`filter`/`page`/`pageSize`, whether sent as GET query parameters or in a `QUERY` request body.
@@ -249,11 +254,13 @@ Only `name`, `min_players`, and `max_players` are required.
 # Create
 curl -X POST localhost:8081/api/boardgame \
   -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <token>' \
   -d '{"name":"Catan","min_players":3,"max_players":4,"year_published":1995}'
 
 # Create an expansion of "catan"
 curl -X POST localhost:8081/api/boardgame/catan/expansion \
   -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <token>' \
   -d '{"name":"Catan: Seafarers","min_players":3,"max_players":4}'
 
 # Fetch by slug
@@ -262,11 +269,14 @@ curl localhost:8081/api/boardgame/catan
 # Update (partial) — omitted fields are left unchanged
 curl -X PATCH localhost:8081/api/boardgame/catan \
   -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <token>' \
   -d '{"max_players":6}'
 
 # Soft delete, then hard delete
-curl -X DELETE localhost:8081/api/boardgame/catan
-curl -X DELETE "localhost:8081/api/boardgame/catan?hard=true"
+curl -X DELETE localhost:8081/api/boardgame/catan \
+  -H 'Authorization: Bearer <token>'
+curl -X DELETE "localhost:8081/api/boardgame/catan?hard=true" \
+  -H 'Authorization: Bearer <token>'
 
 # Include soft-deleted rows in a list
 curl "localhost:8081/api/boardgame?include_deleted=true"
@@ -299,10 +309,10 @@ See [Listing, filtering, sorting & pagination](#listing-filtering-sorting--pagin
 #### Examples
 
 ```bash
-curl -X POST localhost:8081/api/category -H 'Content-Type: application/json' -d '{"name":"Economic"}'
+curl -X POST localhost:8081/api/category -H 'Content-Type: application/json' -H 'Authorization: Bearer <token>' -d '{"name":"Economic"}'
 curl "localhost:8081/api/mechanism?sort=name.asc"
 curl localhost:8081/api/category/economic
-curl -X DELETE "localhost:8081/api/mechanism/trading?hard=true"
+curl -X DELETE "localhost:8081/api/mechanism/trading?hard=true" -H 'Authorization: Bearer <token>'
 ```
 
 ### Contributor
@@ -338,11 +348,13 @@ A contributor is linked to a boardgame through a **contribution** in the boardga
 ```bash
 curl -X POST localhost:8081/api/contributors \
   -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <token>' \
   -d '{"name":"Klaus Teuber"}'
 
 # then reference it when creating a boardgame
 curl -X POST localhost:8081/api/boardgame \
   -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <token>' \
   -d '{"name":"Catan","min_players":3,"max_players":4,
        "contributions":[{"slug":"klaus-teuber","role":"designer"}]}'
 ```

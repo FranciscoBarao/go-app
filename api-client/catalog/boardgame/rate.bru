@@ -12,7 +12,7 @@ post {
 
 headers {
   Content-Type: application/json
-  ~Authorization: Bearer {{token}}
+  Authorization: Bearer {{token}}
 }
 
 body:json {
@@ -23,7 +23,5 @@ body:json {
 
 docs {
   Username is taken from OAuth claims, not this body. Value is 0–10.
-  Catalog does not yet wrap this route in OAuth middleware, so Rate returns 401
-  even with Authorization enabled until Phase 6 wires claims into context.
-  Enable the Authorization header or inherit collection Bearer to send {{token}}.
+  Requires Authorization: Bearer {{token}} from the User Management collection.
 }

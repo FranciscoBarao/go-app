@@ -11,10 +11,10 @@ delete {
 }
 
 headers {
-  ~Authorization: Bearer {{token}}
+  Authorization: Bearer {{token}}
 }
 
 docs {
   Soft delete. Add ?hard=true for a permanent delete.
-  Authorization is disabled; enable it or inherit collection Bearer to send {{token}}.
+  Requires Authorization: Bearer {{token}} from the User Management collection.
 }

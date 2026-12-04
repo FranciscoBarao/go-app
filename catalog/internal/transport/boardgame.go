@@ -43,6 +43,7 @@ func NewBoardgameController(boardGameSvc BoardgameService) *BoardgameController 
 // @Produce 	json
 // @Param 		slug path string false "Parent boardgame slug (when creating an expansion)"
 // @Param 		data body boardgame.CreateBoardgameRequest true "Boardgame"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	200 {object} boardgame.Boardgame
 // @Router 		/boardgame [post]
 // @Router 		/boardgame/{slug}/expansion [post]
@@ -223,6 +224,7 @@ func (controller *BoardgameController) Get(w http.ResponseWriter, r *http.Reques
 // @Produce 	json
 // @Param 		slug path string true "Boardgame slug"
 // @Param 		data body boardgame.UpdateBoardgameRequest true "Fields to update"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	200 {object} boardgame.UpdateBoardgameRequest
 // @Router 		/boardgame/{slug} [patch]
 func (controller *BoardgameController) Update(w http.ResponseWriter, r *http.Request) {
@@ -274,6 +276,7 @@ func (controller *BoardgameController) Update(w http.ResponseWriter, r *http.Req
 // @Produce 	json
 // @Param 		slug path string true "Boardgame slug"
 // @Param 		hard query bool false "Hard delete"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	204
 // @Router 		/boardgame/{slug} [delete]
 func (controller *BoardgameController) Delete(w http.ResponseWriter, r *http.Request) {
@@ -299,6 +302,7 @@ func (controller *BoardgameController) Delete(w http.ResponseWriter, r *http.Req
 // @Tags 		boardgames
 // @Produce 	json
 // @Param 		slug path string true "Boardgame slug"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	200 {object} boardgame.Rating
 // @Router 		/boardgame/{slug}/rate [post]
 func (controller *BoardgameController) Rate(w http.ResponseWriter, r *http.Request) {

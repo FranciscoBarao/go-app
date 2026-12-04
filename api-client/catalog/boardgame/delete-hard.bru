@@ -15,10 +15,10 @@ params:query {
 }
 
 headers {
-  ~Authorization: Bearer {{token}}
+  Authorization: Bearer {{token}}
 }
 
 docs {
   Permanent delete, including expansions.
-  Authorization is disabled; enable it or inherit collection Bearer to send {{token}}.
+  Requires Authorization: Bearer {{token}} from the User Management collection.
 }

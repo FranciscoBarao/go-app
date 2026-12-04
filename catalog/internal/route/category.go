@@ -2,17 +2,22 @@ package route
 
 import (
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/oauth"
 
 	"github.com/FranciscoBarao/catalog/internal/transport"
 )
 
 // AddCategoryRouter registers category routes on the given router.
 func AddCategoryRouter(router chi.Router, oauthKey string, categoryController *transport.CategoryController) {
-	router.Route("/api/category", func(router chi.Router) {
-		router.Post("/", categoryController.Create)
-		router.Get("/", categoryController.GetAll)
-		router.Query("/", categoryController.Query)
-		router.Get("/{slug}", categoryController.Get)
-		router.Delete("/{slug}", categoryController.Delete)
+	router.Route("/api/category", func(r chi.Router) {
+		r.Get("/", categoryController.GetAll)
+		r.Query("/", categoryController.Query)
+		r.Get("/{slug}", categoryController.Get)
+
+		r.Group(func(r chi.Router) {
+			r.Use(oauth.Authorize(oauthKey, nil))
+			r.Post("/", categoryController.Create)
+			r.Delete("/{slug}", categoryController.Delete)
+		})
 	})
 }

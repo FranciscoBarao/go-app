@@ -38,6 +38,7 @@ func NewContributorController(svc ContributorService) *ContributorController {
 // @Tags 		contributors
 // @Produce 	json
 // @Param 		data body contributor.CreateContributorRequest true "Contributor"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	200 {object} contributor.Contributor
 // @Router 		/contributors [post]
 func (c *ContributorController) Create(w http.ResponseWriter, r *http.Request) {
@@ -172,6 +173,7 @@ func (c *ContributorController) Get(w http.ResponseWriter, r *http.Request) {
 // @Produce 	json
 // @Param 		slug path string true "Contributor slug"
 // @Param 		data body contributor.UpdateContributorRequest true "Contributor fields"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	200 {object} contributor.Contributor
 // @Router 		/contributors/{slug} [patch]
 func (c *ContributorController) Update(w http.ResponseWriter, r *http.Request) {
@@ -218,6 +220,7 @@ func (c *ContributorController) Update(w http.ResponseWriter, r *http.Request) {
 // @Produce 	json
 // @Param 		slug path string true "Contributor slug"
 // @Param 		hard query bool false "Hard delete"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	204
 // @Router 		/contributors/{slug} [delete]
 func (c *ContributorController) Delete(w http.ResponseWriter, r *http.Request) {

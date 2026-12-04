@@ -37,6 +37,7 @@ func NewCategoryController(categorySvc CategoryService) *CategoryController {
 // @Tags 		categories
 // @Produce 	json
 // @Param 		data body category.CreateCategoryRequest true "The Category"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	200 {object} category.Category
 // @Router 		/category [post]
 func (controller *CategoryController) Create(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +172,7 @@ func (controller *CategoryController) Get(w http.ResponseWriter, r *http.Request
 // @Produce 	json
 // @Param 		slug path string true "Category slug"
 // @Param 		hard query bool false "Hard delete"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	204
 // @Router 		/category/{slug} [delete]
 func (controller *CategoryController) Delete(w http.ResponseWriter, r *http.Request) {

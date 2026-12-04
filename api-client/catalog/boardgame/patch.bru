@@ -12,7 +12,7 @@ patch {
 
 headers {
   Content-Type: application/json
-  ~Authorization: Bearer {{token}}
+  Authorization: Bearer {{token}}
 }
 
 body:json {
@@ -23,5 +23,5 @@ body:json {
 
 docs {
   Partial update; omitted fields are unchanged. Name changes do not update the slug.
-  Authorization is disabled; enable it or inherit collection Bearer to send {{token}}.
+  Requires Authorization: Bearer {{token}} from the User Management collection.
 }

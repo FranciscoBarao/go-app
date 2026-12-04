@@ -11,9 +11,9 @@ delete {
 }
 
 headers {
-  ~Authorization: Bearer {{token}}
+  Authorization: Bearer {{token}}
 }
 
 docs {
-  Soft delete. Authorization is disabled; enable it or inherit collection Bearer to send {{token}}.
+  Soft delete. Requires Authorization: Bearer {{token}}.
 }

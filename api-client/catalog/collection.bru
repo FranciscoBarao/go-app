@@ -11,9 +11,7 @@ auth:bearer {
 }
 
 docs {
-  Catalog writes are currently unprotected. Requests default to auth none.
-  Writes and Rate include a disabled Authorization: Bearer {{token}} header.
-  Enable that header, or switch the request auth to inherit, to send the token.
-  Public GETs stay without auth.
-  Rate still 401 until catalog wires OAuth middleware (Phase 6).
+  GET, GetAll, and QUERY are public.
+  Writes and Rate send Authorization: Bearer {{token}}.
+  Copy token from the User Management collection after login.
 }

@@ -37,6 +37,7 @@ func NewMechanismController(mechanismSvc MechanismService) *MechanismController 
 // @Tags 		mechanisms
 // @Produce 	json
 // @Param 		data body mechanism.CreateMechanismRequest true "The Mechanism"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	200 {object} mechanism.Mechanism
 // @Router 		/mechanism [post]
 func (controller *MechanismController) Create(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +172,7 @@ func (controller *MechanismController) Get(w http.ResponseWriter, r *http.Reques
 // @Produce 	json
 // @Param 		slug path string true "Mechanism slug"
 // @Param 		hard query bool false "Hard delete"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
 // @Success 	204
 // @Router 		/mechanism/{slug} [delete]
 func (controller *MechanismController) Delete(w http.ResponseWriter, r *http.Request) {

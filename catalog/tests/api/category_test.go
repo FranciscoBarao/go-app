@@ -35,6 +35,7 @@ func (suite *CategorySuite) TestPostCategory() {
 		Post("/api/category").
 		JSON(`{"name":"test"}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusOK).
 		End()
@@ -62,6 +63,7 @@ func (suite *CategorySuite) TestDeleteCategory() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/category/test").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusNoContent).
 		End()
@@ -124,6 +126,7 @@ func (suite *CategorySuite) TestPostCategory_DuplicateSlug() {
 		Post("/api/category").
 		JSON(`{"name":"Strategy"}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusConflict).
 		Body(`slug "strategy" already in use; disambiguate the name: entry already exists` + "\n").
@@ -136,6 +139,7 @@ func (suite *CategorySuite) TestPostCategory_EmptyName() {
 		Post("/api/category").
 		JSON(`{"name":""}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusBadRequest).
 		End()
@@ -149,6 +153,7 @@ func (suite *CategorySuite) TestDeleteCategory_NotFound() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/category/missing").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusNotFound).
 		End()
@@ -162,6 +167,7 @@ func (suite *CategorySuite) TestDeleteCategory_StillReferenced() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/category/strategy").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusConflict).
 		Body(`category "strategy": still referenced` + "\n").
@@ -177,6 +183,7 @@ func (suite *CategorySuite) TestDeleteCategory_Hard() {
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/category/strategy").
 		QueryParams(map[string]string{"hard": "true"}).
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusNoContent).
 		End()
@@ -203,6 +210,17 @@ func (suite *CategorySuite) TestGetCategories_StoreError() {
 		Expect(suite.T()).
 		Status(http.StatusInternalServerError).
 		Body("list categories: internal error\n").
+		End()
+}
+
+func (suite *CategorySuite) TestPostCategory_Unauthorized() {
+	apitest.New().
+		HandlerFunc(suite.base.router.ServeHTTP).
+		Post("/api/category").
+		JSON(`{"name":"test"}`).
+		Header("Content-Type", "application/json").
+		Expect(suite.T()).
+		Status(http.StatusUnauthorized).
 		End()
 }
 

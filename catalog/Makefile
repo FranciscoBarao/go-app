@@ -16,7 +16,7 @@ build-docker:
 	docker compose build catalog catalog-db
 
 clean-build:
-	rm -rf $(BUILD_DIR)/
+	rm -f $(BUILD_DIR)/catalog $(BUILD_DIR)/coverage.out
 
 ## ---------- Mock ----------
 build-mock:

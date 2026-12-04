@@ -15,9 +15,9 @@ params:query {
 }
 
 headers {
-  ~Authorization: Bearer {{token}}
+  Authorization: Bearer {{token}}
 }
 
 docs {
-  Permanent delete. Authorization is disabled; enable it or inherit collection Bearer to send {{token}}.
+  Permanent delete. Requires Authorization: Bearer {{token}}.
 }

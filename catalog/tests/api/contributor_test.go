@@ -96,6 +96,7 @@ func (suite *ContributorSuite) TestPostContributor() {
 		Post("/api/contributors").
 		JSON(`{"name":"Reiner Knizia"}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusOK).
 		Assert(func(res *http.Response, _ *http.Request) error {
@@ -120,6 +121,7 @@ func (suite *ContributorSuite) TestPostContributor_DuplicateSlug() {
 		Post("/api/contributors").
 		JSON(`{"name":"Reiner Knizia"}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusConflict).
 		Body(`slug "reiner-knizia" already in use; disambiguate the name: entry already exists` + "\n").
@@ -132,6 +134,7 @@ func (suite *ContributorSuite) TestPostContributor_EmptyName() {
 		Post("/api/contributors").
 		JSON(`{"name":""}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusBadRequest).
 		End()
@@ -150,6 +153,7 @@ func (suite *ContributorSuite) TestPatchContributor() {
 		Patch("/api/contributors/reiner-knizia").
 		JSON(`{"name":"Dr. Knizia"}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusOK).
 		Assert(func(res *http.Response, _ *http.Request) error {
@@ -174,6 +178,7 @@ func (suite *ContributorSuite) TestPatchContributor_NotFound() {
 		Patch("/api/contributors/missing").
 		JSON(`{"name":"Dr. Knizia"}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusNotFound).
 		End()
@@ -185,6 +190,7 @@ func (suite *ContributorSuite) TestPatchContributor_EmptyName() {
 		Patch("/api/contributors/reiner-knizia").
 		JSON(`{"name":"   "}`).
 		Header("Content-Type", "application/json").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusBadRequest).
 		Body("name cannot be empty: validation failed\n").
@@ -199,6 +205,7 @@ func (suite *ContributorSuite) TestDeleteContributor() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/contributors/reiner-knizia").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusNoContent).
 		End()
@@ -212,6 +219,7 @@ func (suite *ContributorSuite) TestDeleteContributor_NotFound() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/contributors/missing").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusNotFound).
 		End()
@@ -225,6 +233,7 @@ func (suite *ContributorSuite) TestDeleteContributor_StillReferenced() {
 	apitest.New().
 		HandlerFunc(suite.base.router.ServeHTTP).
 		Delete("/api/contributors/reiner-knizia").
+		Header("Authorization", "Bearer "+suite.base.oauthHeader).
 		Expect(suite.T()).
 		Status(http.StatusConflict).
 		Body(`contributor "reiner-knizia": still referenced` + "\n").
@@ -242,6 +251,17 @@ func (suite *ContributorSuite) TestGetContributors_StoreError() {
 		Expect(suite.T()).
 		Status(http.StatusInternalServerError).
 		Body("list contributors: internal error\n").
+		End()
+}
+
+func (suite *ContributorSuite) TestPostContributor_Unauthorized() {
+	apitest.New().
+		HandlerFunc(suite.base.router.ServeHTTP).
+		Post("/api/contributors").
+		JSON(`{"name":"Reiner Knizia"}`).
+		Header("Content-Type", "application/json").
+		Expect(suite.T()).
+		Status(http.StatusUnauthorized).
 		End()
 }
 
