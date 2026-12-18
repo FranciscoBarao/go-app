@@ -1,0 +1,17 @@
+meta {
+  name: Catalog
+}
+
+auth {
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  GET, GetAll, and QUERY are public.
+  Writes and Rate send Authorization: Bearer {{token}}.
+  Copy token from the User Management collection after login.
+}

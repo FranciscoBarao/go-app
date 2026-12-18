@@ -1,0 +1,33 @@
+meta {
+  name: Thumbnail uploads
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{catalogBaseUrl}}/api/contributors/{{contributorSlug}}/images/thumbnail/uploads
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "content_type": "image/webp"
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.url) {
+    bru.setEnvVar("uploadUrl", res.body.url);
+  }
+}
+
+docs {
+  Issues a presigned PUT URL for the contributor thumbnail. Create the contributor first.
+  Requires Authorization: Bearer {{token}}.
+}

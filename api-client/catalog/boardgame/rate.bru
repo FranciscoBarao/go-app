@@ -1,0 +1,27 @@
+meta {
+  name: Rate
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{catalogBaseUrl}}/api/boardgame/{{boardgameSlug}}/rate
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "value": 5
+  }
+}
+
+docs {
+  Username is taken from OAuth claims, not this body. Value is 0–10.
+  Requires Authorization: Bearer {{token}} from the User Management collection.
+}

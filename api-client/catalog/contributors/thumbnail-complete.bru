@@ -1,0 +1,27 @@
+meta {
+  name: Thumbnail complete
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{catalogBaseUrl}}/api/contributors/{{contributorSlug}}/images/thumbnail
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "content_type": "image/webp"
+  }
+}
+
+docs {
+  Heads the uploaded object and upserts the media row.
+  Requires Authorization: Bearer {{token}}.
+}

@@ -1,0 +1,23 @@
+meta {
+  name: PUT thumbnail
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{uploadUrl}}
+  body: text
+  auth: none
+}
+
+headers {
+  Content-Type: image/webp
+}
+
+body:text {
+  placeholder-bytes
+}
+
+docs {
+  PUT bytes to the presigned URL from Thumbnail uploads. No Catalog Bearer.
+}

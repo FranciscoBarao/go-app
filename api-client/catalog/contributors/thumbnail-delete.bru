@@ -1,0 +1,19 @@
+meta {
+  name: Thumbnail delete
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{catalogBaseUrl}}/api/contributors/{{contributorSlug}}/images/thumbnail
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+docs {
+  Clears the thumbnail slot. Requires Authorization: Bearer {{token}}.
+}
