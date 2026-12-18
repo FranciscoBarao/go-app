@@ -19,6 +19,9 @@ func AddContributorRouter(router chi.Router, oauthKey string, controller *transp
 			r.Post("/", controller.Create)
 			r.Patch("/{slug}", controller.Update)
 			r.Delete("/{slug}", controller.Delete)
+			r.Post("/{slug}/images/{imageType}/uploads", controller.PresignImage)
+			r.Post("/{slug}/images/{imageType}", controller.CompleteImage)
+			r.Delete("/{slug}/images/{imageType}", controller.DeleteImage)
 		})
 	})
 }

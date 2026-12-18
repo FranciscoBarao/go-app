@@ -10,6 +10,7 @@ import (
 	"github.com/FranciscoBarao/catalog/internal/category"
 	"github.com/FranciscoBarao/catalog/internal/listopt"
 	"github.com/FranciscoBarao/catalog/internal/logging"
+	"github.com/FranciscoBarao/catalog/internal/media"
 )
 
 //go:generate mockgen -package transport -destination category_mock.go . CategoryService
@@ -20,6 +21,9 @@ type CategoryService interface {
 	GetAll(ctx context.Context, query listopt.Query) ([]category.Category, int, error)
 	Get(ctx context.Context, slug string) (category.Category, error)
 	Delete(ctx context.Context, slug string, hard bool) error
+	PresignImage(ctx context.Context, slug string, typ media.Type, contentType string) (media.Upload, error)
+	CompleteImage(ctx context.Context, slug string, typ media.Type, contentType string) (media.Slot, error)
+	DeleteImage(ctx context.Context, slug string, typ media.Type) error
 }
 
 // CategoryController handles HTTP requests for category operations.
@@ -187,6 +191,144 @@ func (controller *CategoryController) Delete(w http.ResponseWriter, r *http.Requ
 			http.Error(w, err.Error(), http.StatusConflict)
 		default:
 			logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Bool("hard", hard).Msg("delete category")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PresignImage godoc
+// @Summary 	Issues a presigned PUT URL for a category image slot
+// @Tags 		categories
+// @Accept 		json
+// @Produce 	json
+// @Param 		slug path string true "Category slug"
+// @Param 		imageType path string true "thumbnail or cover"
+// @Param 		data body media.UploadRequest true "Content type"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
+// @Success 	200 {object} media.Upload
+// @Router 		/category/{slug}/images/{imageType}/uploads [post]
+func (controller *CategoryController) PresignImage(w http.ResponseWriter, r *http.Request) {
+	typ := media.Type(getFieldFromURL(r, "imageType"))
+	if !typ.Valid() {
+		http.Error(w, "image type is not thumbnail or cover", http.StatusBadRequest)
+		return
+	}
+	var req media.UploadRequest
+	if err := decodeJSONBody(w, r, &req); err != nil {
+		switch {
+		case errors.Is(err, errBadRequest):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case errors.Is(err, errRequestTooLarge):
+			http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		default:
+			logging.FromCtx(r.Context()).Error().Err(err).Msg("decode category image upload")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := validateRequest(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	slugStr := getFieldFromURL(r, "slug")
+	upload, err := controller.service.PresignImage(r.Context(), slugStr, typ, req.ContentType)
+	if err != nil {
+		switch {
+		case errors.Is(err, category.ErrNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+		case errors.Is(err, category.ErrValidation):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		default:
+			logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("presign category image")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := render.New().JSON(w, http.StatusOK, upload); err != nil {
+		logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("encode category image upload")
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// CompleteImage godoc
+// @Summary 	Completes a category image upload
+// @Tags 		categories
+// @Accept 		json
+// @Produce 	json
+// @Param 		slug path string true "Category slug"
+// @Param 		imageType path string true "thumbnail or cover"
+// @Param 		data body media.UploadRequest true "Content type"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
+// @Success 	200 {object} media.Slot
+// @Router 		/category/{slug}/images/{imageType} [post]
+func (controller *CategoryController) CompleteImage(w http.ResponseWriter, r *http.Request) {
+	typ := media.Type(getFieldFromURL(r, "imageType"))
+	if !typ.Valid() {
+		http.Error(w, "image type is not thumbnail or cover", http.StatusBadRequest)
+		return
+	}
+	var req media.UploadRequest
+	if err := decodeJSONBody(w, r, &req); err != nil {
+		switch {
+		case errors.Is(err, errBadRequest):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case errors.Is(err, errRequestTooLarge):
+			http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		default:
+			logging.FromCtx(r.Context()).Error().Err(err).Msg("decode category image complete")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := validateRequest(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	slugStr := getFieldFromURL(r, "slug")
+	slot, err := controller.service.CompleteImage(r.Context(), slugStr, typ, req.ContentType)
+	if err != nil {
+		switch {
+		case errors.Is(err, category.ErrNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+		case errors.Is(err, category.ErrValidation):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		default:
+			logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("complete category image")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := render.New().JSON(w, http.StatusOK, slot); err != nil {
+		logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("encode category image slot")
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// DeleteImage godoc
+// @Summary 	Deletes a category image slot
+// @Tags 		categories
+// @Param 		slug path string true "Category slug"
+// @Param 		imageType path string true "thumbnail or cover"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
+// @Success 	204
+// @Router 		/category/{slug}/images/{imageType} [delete]
+func (controller *CategoryController) DeleteImage(w http.ResponseWriter, r *http.Request) {
+	typ := media.Type(getFieldFromURL(r, "imageType"))
+	if !typ.Valid() {
+		http.Error(w, "image type is not thumbnail or cover", http.StatusBadRequest)
+		return
+	}
+	slugStr := getFieldFromURL(r, "slug")
+	if err := controller.service.DeleteImage(r.Context(), slugStr, typ); err != nil {
+		switch {
+		case errors.Is(err, category.ErrNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+		case errors.Is(err, category.ErrValidation):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		default:
+			logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("delete category image")
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 		}
 		return

@@ -82,11 +82,18 @@ Goal: Make the catalog usable for discovery without a frontend.
 
 Goal: image support for catalog resources. Independent of Phase 2; can run in parallel with the Phase 4 skeleton.
 
-- [ ] Decide storage strategy (external URL vs object storage e.g. MinIO/S3) — decide first, it shapes the rest
-- [ ] Add image fields + migration (cover + thumbnail on boardgame; optional on contributor/category)
-- [ ] API accepts/returns image references; validation
-- [ ] Multiple images / gallery — later
+- [x] Decide storage strategy (external URL vs object storage e.g. MinIO/S3) — decide first, it shapes the rest
+  - 2026-12-04: hybrid. Postgres `media` table holds references; S3-compatible store holds bytes. MinIO in compose. Presigned PUT + complete. Vendor-neutral `MEDIA_*` config.
+- [x] Add image fields + migration (cover + thumbnail on boardgame; optional on contributor/category)
+  - 2026-12-04: one `media` table (key, type, resource_type, resource_id, url, content_type). No columns on the four resource tables. Cover allowed on all four; product default is boardgame cover + taxonomy thumbnail.
+- [x] API accepts/returns image references; validation
+  - 2026-12-04: OAuth `/images/{thumbnail|cover}` uploads/complete/delete on all four resources. List returns thumbnail only. Cover complete is allowed on taxonomy. Soft-delete keeps `media` rows; hard-delete removes rows then best-effort object Delete.
+  - 2026-12-14: image handlers live on each resource controller; transport no longer shares one image helper across domains.
+- [ ] Multiple images / gallery — see Phase 6.5
 - [ ] Frontend rendering — handled in Phase 4 (4.2)
+- [ ] CDN in front of the public bucket — Catalog still returns URLs
+- [ ] Cloud cutover: point `MEDIA_*` at R2 or S3; drop MinIO in that environment
+- [ ] E2E tests against media storage (MinIO in CI or equivalent)
 
 ## Phase 4 — Frontend
 
@@ -165,6 +172,18 @@ Goal: introduce user accounts and personal/group game lists. Build on the existi
 - [ ] Group membership
 - [ ] Aggregate "available games" across a group's owned collections
 
+### Phase 6.5 — User gallery and untrusted media
+
+Depends on 6.1 users. Same presign + complete HTTP shape as official slots. User photos are extra `media` rows (`type=gallery`), not new columns.
+
+Treat uploaded bytes as hostile. Auth only authorizes the write.
+
+- [ ] Presign lands in a **quarantine** bucket/prefix (private, no anonymous GET). Complete must not insert a public `media` row until validation passes
+- [ ] Decode then re-encode with a real image library; reject failed decode; store Catalog-written jpeg/webp, not the original container. Optional malware scan is extra, not the main control
+- [ ] Promote a copy into the public bucket and insert `type=gallery` with a unique `key`. Rejection deletes the quarantine object. Human moderation can sit after automated validation
+- [ ] Serve sanitized bytes from the media host (later CDN) with a locked content-type and `nosniff`. Keep SVG/HTML off the allow-list
+- [ ] Official staff slots may reuse this pipeline later and skip human moderation; Phase 3 stays Head-only
+
 ### Cross-cutting
 
 - [ ] Service-to-service auth / API gateway considerations
@@ -178,6 +197,11 @@ Prioritization uses priority buckets (High / Medium / Low / Very Low) mapped to 
 | Kubernetes test env for CD                     | Eng     | Medium   | Should | Hosted test environment for continuous deployment         |
 | Performance / load tests                       | Eng     | Medium   | Could  | Throughput and latency under load                         |
 | UI testing                                     | Eng     | Medium   | Could  | Frontend component + e2e tests                            |
+| Security tests                                 | Eng     | Low      | Could  | Security checks and vulnerabilities check                 |
+| Separate soft and hard delete across layers    | Eng     | Low      | Could  | Split soft/hard delete methods in transport, service, and store to simplify branching logic |
+| Map decodeJSONBody errors to HTTP in one place | Eng     | Low      | Could  | Handlers repeat the errBadRequest / errRequestTooLarge / 500 switch after decodeJSONBody |
+| Uniform media package error messages           | Eng     | Low      | Could  | Use a consistent format such as `failed to complete image` instead of mixed `complete image %q: internal error` strings |
+| Test media storage end-to-end                  | Eng     | Medium   | Should | Exercise presign, PUT, complete, and delete against MinIO; verify CORS, public URL, and orphan behavior |
 | Game editions/versions as first-class entities | Product | Low      | Could  | Distinct from name aliases                                |
 | Community (reviews, forums, ratings)           | Product | Very Low | Won't  | Deferred                                                  |
 | Shopping / marketplace                         | Product | Very Low | Won't  | Deferred                                                  |
@@ -196,5 +220,6 @@ Prioritization uses priority buckets (High / Medium / Low / Very Low) mapped to 
 | Logging improvement    | 2026-10-18 | standard in core/docs/standards/logging.md; catalog stays on zerolog console output, rejects an unknown level, and attaches request_id in middleware.                                                                                                                                                                          |
 | Config loading         | 2026-10-18 | improved config-loading.md.                                                                                                                                                                                                                                                                                                    |
 | CI, commits, releases  | 2026-11-24 | Workflows: validate-pr, check (`catalog/**`), check-frontend (`frontend/**` only), tag, release. Standards: conventional-commits, branch-nomenclature, release. PR template. Skills: git-branch, git-pr, index in `core/ai/skills/README.md`. `vX.Y.Z` on merge to main. Squash settings still need applying in the GitHub UI. |
-| Bruno API client       | 2026-11-24 | Replaced `thunder-tests/` with `api-client/` (Catalog + User Management). Catalog requests match the slug API. OAuth token endpoints save `token`; Catalog writes send Bearer. Committed Thunder token was not migrated. |
-| Catalog write OAuth    | 2026-12-04 | Catalog POST/PATCH/DELETE/Rate require `oauth.Authorize`; GET/QUERY stay public. API tests mint a real access token. |
+| Bruno API client       | 2026-11-24 | Replaced `thunder-tests/` with `api-client/` (Catalog + User Management). Catalog requests match the slug API. OAuth token endpoints save `token`; Catalog writes send Bearer. Committed Thunder token was not migrated.                                                                                                       |
+| Catalog write OAuth    | 2026-12-04 | Catalog POST/PATCH/DELETE/Rate require `oauth.Authorize`; GET/QUERY stay public. API tests mint a real access token.                                                                                                                                                                                                           |
+| Catalog official images | 2026-12-04 | Hybrid `media` table + S3-compatible store. Presigned PUT + complete. Thumbnail on all four resources; cover default on boardgame. MinIO in compose. |

@@ -13,6 +13,7 @@ import (
 	"github.com/FranciscoBarao/catalog/internal/contributor"
 	"github.com/FranciscoBarao/catalog/internal/listopt"
 	"github.com/FranciscoBarao/catalog/internal/mechanism"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/store"
 )
 
@@ -76,6 +77,9 @@ func (p *Postgres) getBoardgame(ctx context.Context, query string, arg any) (boa
 	if err := loadBoardgameAssociations(ctx, p.pool, &bg); err != nil {
 		return bg, err
 	}
+	if err := p.attachBoardgameMedia(ctx, []*boardgame.Boardgame{&bg}, media.TypeThumbnail, media.TypeCover); err != nil {
+		return bg, err
+	}
 
 	return bg, nil
 }
@@ -113,6 +117,13 @@ func (p *Postgres) GetAllBoardgames(ctx context.Context, query listopt.Query, in
 		if err := loadBoardgameAssociations(ctx, p.pool, &boardgames[i]); err != nil {
 			return nil, 0, err
 		}
+	}
+	ptrs := make([]*boardgame.Boardgame, len(boardgames))
+	for i := range boardgames {
+		ptrs[i] = &boardgames[i]
+	}
+	if err := p.attachBoardgameMedia(ctx, ptrs, media.TypeThumbnail); err != nil {
+		return nil, 0, err
 	}
 
 	return boardgames, total, nil
@@ -204,6 +215,9 @@ func (p *Postgres) DeleteBoardgame(ctx context.Context, id uint, hard bool) erro
 			return mapPgError(ctx, err)
 		}
 		if _, err = tx.Exec(ctx, sql.DeleteBoardgameContributions, id); err != nil {
+			return mapPgError(ctx, err)
+		}
+		if _, err = tx.Exec(ctx, sql.DeleteMediaForBoardgameTree, id); err != nil {
 			return mapPgError(ctx, err)
 		}
 		if _, err = tx.Exec(ctx, sql.HardDeleteBoardgameExpansions, id); err != nil {
@@ -341,6 +355,27 @@ func loadBoardgameExpansions(ctx context.Context, pool database, boardgameID uin
 	}
 	expansions, err := pgx.CollectRows(rows, scanBoardgameRow)
 	return expansions, mapPgError(ctx, err)
+}
+
+func (p *Postgres) attachBoardgameMedia(ctx context.Context, games []*boardgame.Boardgame, types ...media.Type) error {
+	ids := make([]uint, len(games))
+	byID := make(map[uint]*boardgame.Boardgame, len(games))
+	for i, bg := range games {
+		ids[i] = bg.ID
+		byID[bg.ID] = bg
+	}
+	records, err := p.mediaForResources(ctx, media.ResourceBoardgame, ids, types...)
+	if err != nil {
+		return err
+	}
+	for _, rec := range records {
+		bg := byID[rec.ResourceID]
+		if bg == nil {
+			continue
+		}
+		assignSlot(&bg.Thumbnail, &bg.Cover, rec.Type, rec.Slot())
+	}
+	return nil
 }
 
 func scanBoardgameRow(row pgx.CollectableRow) (boardgame.Boardgame, error) {

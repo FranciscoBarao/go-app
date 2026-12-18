@@ -61,7 +61,7 @@ func (suite *ContributorSuite) TearDownSuite() {
 }
 
 func (suite *ContributorSuite) TearDownTest() {
-	_, err := suite.admin.Exec(context.Background(), `TRUNCATE TABLE contributors RESTART IDENTITY CASCADE`)
+	_, err := suite.admin.Exec(context.Background(), `TRUNCATE TABLE media, contributors RESTART IDENTITY CASCADE`)
 	suite.Require().NoError(err)
 }
 

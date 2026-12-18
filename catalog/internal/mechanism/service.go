@@ -7,11 +7,12 @@ import (
 
 	"github.com/FranciscoBarao/catalog/internal/listopt"
 	"github.com/FranciscoBarao/catalog/internal/logging"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/slug"
 	"github.com/FranciscoBarao/catalog/internal/store"
 )
 
-//go:generate mockgen -package mechanism -destination service_mock.go . Database
+//go:generate mockgen -package mechanism -destination service_mock.go . Database,MediaService
 
 // Errors returned by the mechanism service. Transport maps them to HTTP status codes.
 var (
@@ -32,12 +33,13 @@ type Database interface {
 
 // Service handles mechanism business logic.
 type Service struct {
-	db Database
+	db     Database
+	images MediaService
 }
 
 // NewService creates a new mechanism Service.
-func NewService(db Database) *Service {
-	return &Service{db: db}
+func NewService(db Database, images MediaService) *Service {
+	return &Service{db: db, images: images}
 }
 
 // Create builds a Mechanism from the request, derives its slug, and persists it.
@@ -120,9 +122,24 @@ func (svc *Service) GetIDBySlug(ctx context.Context, slugStr string) (uint, erro
 
 // Delete removes a Mechanism by slug.
 func (svc *Service) Delete(ctx context.Context, slugStr string, hard bool) error {
+	var records []media.Record
+	if hard {
+		m, getErr := svc.Get(ctx, slugStr)
+		if getErr != nil {
+			return getErr
+		}
+		var listErr error
+		records, listErr = svc.images.ListByResource(ctx, media.ResourceMechanism, []uint{m.ID})
+		if listErr != nil {
+			return listErr
+		}
+	}
 	err := svc.db.DeleteMechanism(ctx, slugStr, hard)
 	switch {
 	case err == nil:
+		if hard {
+			svc.images.DeleteBatchFromStore(ctx, records)
+		}
 		logging.FromCtx(ctx).Info().Str("slug", slugStr).Bool("hard", hard).Msg("mechanism deleted")
 		return nil
 	case errors.Is(err, store.ErrNotFound):

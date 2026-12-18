@@ -1,0 +1,19 @@
+meta {
+  name: Cover delete
+  type: http
+  seq: 17
+}
+
+delete {
+  url: {{catalogBaseUrl}}/api/boardgame/{{boardgameSlug}}/images/cover
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+docs {
+  Clears the cover slot. Requires Authorization: Bearer {{token}}.
+}

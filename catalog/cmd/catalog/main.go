@@ -12,7 +12,9 @@ import (
 	"github.com/FranciscoBarao/catalog/internal/contributor"
 	"github.com/FranciscoBarao/catalog/internal/logging"
 	"github.com/FranciscoBarao/catalog/internal/mechanism"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/route"
+	storemedia "github.com/FranciscoBarao/catalog/internal/store/media"
 	"github.com/FranciscoBarao/catalog/internal/store/postgres"
 	"github.com/FranciscoBarao/catalog/internal/transport"
 	"github.com/go-chi/chi/v5"
@@ -45,10 +47,16 @@ func main() {
 		log.Info().Msg("server stopped")
 	}()
 
-	categorySvc := category.NewService(db)
-	mechanismSvc := mechanism.NewService(db)
-	contributorSvc := contributor.NewService(db)
-	boardgameSvc := boardgame.NewService(db, categorySvc, mechanismSvc, contributorSvc)
+	mediaStore, err := storemedia.Connect(ctx, cfg.Media)
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to connect to media storage")
+	}
+
+	imageSvc := media.NewService(db, mediaStore)
+	categorySvc := category.NewService(db, imageSvc)
+	mechanismSvc := mechanism.NewService(db, imageSvc)
+	contributorSvc := contributor.NewService(db, imageSvc)
+	boardgameSvc := boardgame.NewService(db, categorySvc, mechanismSvc, contributorSvc, imageSvc)
 
 	bgController := transport.NewBoardgameController(boardgameSvc)
 	categoryController := transport.NewCategoryController(categorySvc)

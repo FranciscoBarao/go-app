@@ -9,6 +9,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/FranciscoBarao/catalog/internal/category"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/store"
 	"github.com/stretchr/testify/assert"
 )
@@ -175,6 +176,12 @@ func (suite *CategorySuite) TestDeleteCategory_StillReferenced() {
 }
 
 func (suite *CategorySuite) TestDeleteCategory_Hard() {
+	suite.base.dbMock.EXPECT().
+		GetCategoryBySlug(gomock.Any(), "strategy").
+		Return(category.Category{ID: 1, Slug: "strategy", Name: "Strategy"}, nil)
+	suite.base.dbMock.EXPECT().
+		ListMedia(gomock.Any(), media.ResourceCategory, []uint{1}).
+		Return(nil, nil)
 	suite.base.dbMock.EXPECT().
 		DeleteCategory(gomock.Any(), "strategy", true).
 		Return(nil)

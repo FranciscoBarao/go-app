@@ -64,6 +64,7 @@ func (suite *CategorySuite) TearDownSuite() {
 func (suite *CategorySuite) TearDownTest() {
 	_, err := suite.admin.Exec(context.Background(), `
 		TRUNCATE TABLE
+			media,
 			boardgame_categories,
 			boardgames,
 			categories

@@ -18,6 +18,9 @@ func AddCategoryRouter(router chi.Router, oauthKey string, categoryController *t
 			r.Use(oauth.Authorize(oauthKey, nil))
 			r.Post("/", categoryController.Create)
 			r.Delete("/{slug}", categoryController.Delete)
+			r.Post("/{slug}/images/{imageType}/uploads", categoryController.PresignImage)
+			r.Post("/{slug}/images/{imageType}", categoryController.CompleteImage)
+			r.Delete("/{slug}/images/{imageType}", categoryController.DeleteImage)
 		})
 	})
 }

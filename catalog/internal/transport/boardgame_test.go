@@ -11,6 +11,7 @@ import (
 
 	"github.com/FranciscoBarao/catalog/internal/boardgame"
 	"github.com/FranciscoBarao/catalog/internal/listopt"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/go-chi/oauth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -485,6 +486,54 @@ func (suite *BoardgameControllerSuite) TestRate_NotFound() {
 	rec := httptest.NewRecorder()
 	suite.controller.Rate(rec, req)
 	suite.Assert().Equal(http.StatusNotFound, rec.Code)
+}
+
+func (suite *BoardgameControllerSuite) TestPresignImage() {
+	want := media.Upload{Method: "PUT", URL: "http://media.test/put", ExpiresIn: 300}
+	suite.mockSvc.EXPECT().PresignImage(gomock.Any(), "catan", media.TypeThumbnail, "image/webp").Return(want, nil)
+
+	req := withRouteParams(
+		httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"content_type":"image/webp"}`)),
+		"slug", "catan", "imageType", "thumbnail",
+	)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	suite.controller.PresignImage(rec, req)
+	suite.Assert().Equal(http.StatusOK, rec.Code)
+}
+
+func (suite *BoardgameControllerSuite) TestPresignImage_InvalidType() {
+	req := withRouteParams(
+		httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"content_type":"image/webp"}`)),
+		"slug", "catan", "imageType", "gallery",
+	)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	suite.controller.PresignImage(rec, req)
+	suite.Assert().Equal(http.StatusBadRequest, rec.Code)
+}
+
+func (suite *BoardgameControllerSuite) TestCompleteImage() {
+	want := media.Slot{URL: "http://localhost:9000/catalog/boardgame/catan/thumbnail", ContentType: media.ContentTypeWebP}
+	suite.mockSvc.EXPECT().CompleteImage(gomock.Any(), "catan", media.TypeThumbnail, "image/webp").Return(want, nil)
+
+	req := withRouteParams(
+		httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"content_type":"image/webp"}`)),
+		"slug", "catan", "imageType", "thumbnail",
+	)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	suite.controller.CompleteImage(rec, req)
+	suite.Assert().Equal(http.StatusOK, rec.Code)
+}
+
+func (suite *BoardgameControllerSuite) TestDeleteImage() {
+	suite.mockSvc.EXPECT().DeleteImage(gomock.Any(), "catan", media.TypeCover).Return(nil)
+
+	req := withRouteParams(httptest.NewRequest(http.MethodDelete, "/", nil), "slug", "catan", "imageType", "cover")
+	rec := httptest.NewRecorder()
+	suite.controller.DeleteImage(rec, req)
+	suite.Assert().Equal(http.StatusNoContent, rec.Code)
 }
 
 func TestBoardgameControllerSuite(t *testing.T) {

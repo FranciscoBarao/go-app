@@ -1,0 +1,27 @@
+meta {
+  name: Cover complete
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{catalogBaseUrl}}/api/boardgame/{{boardgameSlug}}/images/cover
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "content_type": "image/webp"
+  }
+}
+
+docs {
+  Heads the uploaded cover and upserts the media row.
+  Requires Authorization: Bearer {{token}}.
+}

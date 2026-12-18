@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+
 	"github.com/FranciscoBarao/catalog/internal/store/postgres/sql"
 
 	"github.com/jackc/pgx/v5"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/FranciscoBarao/catalog/internal/listopt"
 	"github.com/FranciscoBarao/catalog/internal/mechanism"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/store"
 )
 
@@ -26,7 +28,13 @@ func (p *Postgres) GetMechanismBySlug(ctx context.Context, slug string) (mechani
 		return mechanism.Mechanism{}, mapPgError(ctx, err)
 	}
 	m, err := pgx.CollectOneRow(rows, scanMechanismRow)
-	return m, mapPgError(ctx, err)
+	if err != nil {
+		return mechanism.Mechanism{}, mapPgError(ctx, err)
+	}
+	if err := p.attachMechanismMedia(ctx, []*mechanism.Mechanism{&m}, media.TypeThumbnail, media.TypeCover); err != nil {
+		return mechanism.Mechanism{}, err
+	}
+	return m, nil
 }
 
 // GetMechanismIDBySlug retrieves only the id of an active mechanism by slug.
@@ -52,7 +60,17 @@ func (p *Postgres) GetAllMechanisms(ctx context.Context, query listopt.Query) ([
 		return nil, 0, mapPgError(ctx, err)
 	}
 	mechanisms, err := pgx.CollectRows(rows, scanMechanismRow)
-	return mechanisms, total, mapPgError(ctx, err)
+	if err != nil {
+		return nil, 0, mapPgError(ctx, err)
+	}
+	ptrs := make([]*mechanism.Mechanism, len(mechanisms))
+	for i := range mechanisms {
+		ptrs[i] = &mechanisms[i]
+	}
+	if err := p.attachMechanismMedia(ctx, ptrs, media.TypeThumbnail); err != nil {
+		return nil, 0, err
+	}
+	return mechanisms, total, nil
 }
 
 // DeleteMechanism soft-deletes or hard-deletes a mechanism by slug.
@@ -62,15 +80,35 @@ func (p *Postgres) DeleteMechanism(ctx context.Context, slug string, hard bool) 
 		err error
 	)
 	if hard {
-		cmd, err = p.pool.Exec(ctx, sql.HardDeleteMechanism, slug)
-	} else {
-		cmd, err = p.pool.Exec(ctx, sql.SoftDeleteMechanism, slug)
+		return p.hardDeleteWithMedia(ctx, sql.DeleteMediaForMechanismSlug, sql.HardDeleteMechanism, slug)
 	}
+	cmd, err = p.pool.Exec(ctx, sql.SoftDeleteMechanism, slug)
 	if err != nil {
 		return mapPgError(ctx, err)
 	}
 	if cmd.RowsAffected() == 0 {
 		return store.ErrNotFound
+	}
+	return nil
+}
+
+func (p *Postgres) attachMechanismMedia(ctx context.Context, items []*mechanism.Mechanism, types ...media.Type) error {
+	ids := make([]uint, len(items))
+	byID := make(map[uint]*mechanism.Mechanism, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+		byID[item.ID] = item
+	}
+	records, err := p.mediaForResources(ctx, media.ResourceMechanism, ids, types...)
+	if err != nil {
+		return err
+	}
+	for _, rec := range records {
+		item := byID[rec.ResourceID]
+		if item == nil {
+			continue
+		}
+		assignSlot(&item.Thumbnail, &item.Cover, rec.Type, rec.Slot())
 	}
 	return nil
 }

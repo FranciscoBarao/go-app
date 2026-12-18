@@ -9,6 +9,7 @@ import (
 	"github.com/FranciscoBarao/catalog/internal/mechanism"
 	"github.com/FranciscoBarao/catalog/internal/store"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
@@ -73,7 +74,10 @@ func (suite *MechanismSuite) TestGetIDBySlug_NotFound() {
 }
 
 func (suite *MechanismSuite) TestDelete_NotFound() {
-	db := &Postgres{pool: &fakeDB{execSet: true, execTag: updated("DELETE 0")}}
+	db := &Postgres{pool: &fakeDB{tx: &fakeTx{execTags: []pgconn.CommandTag{
+		updated("DELETE 0"),
+		updated("DELETE 0"),
+	}}}}
 
 	err := db.DeleteMechanism(context.Background(), "missing", true)
 

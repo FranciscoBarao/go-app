@@ -18,6 +18,7 @@ import (
 	"github.com/FranciscoBarao/catalog/internal/listopt"
 	"github.com/FranciscoBarao/catalog/internal/logging"
 	"github.com/FranciscoBarao/catalog/internal/mechanism"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/route"
 	"github.com/FranciscoBarao/catalog/internal/transport"
 )
@@ -52,6 +53,12 @@ type Database interface {
 	UpdateBoardgame(ctx context.Context, bg *boardgame.Boardgame) error
 	UpdateBoardgameWithAssociations(ctx context.Context, bg *boardgame.Boardgame, assoc boardgame.UpdateAssociations) error
 	DeleteBoardgame(ctx context.Context, id uint, hard bool) error
+
+	UpsertMedia(ctx context.Context, rec media.Record) error
+	GetMedia(ctx context.Context, resource media.Resource, id uint, typ media.Type) (media.Record, error)
+	DeleteMedia(ctx context.Context, resource media.Resource, id uint, typ media.Type) (media.Record, error)
+	ListMedia(ctx context.Context, resource media.Resource, ids []uint) ([]media.Record, error)
+	DeleteMediaForResources(ctx context.Context, resource media.Resource, ids []uint) error
 }
 
 const oauthKey = "secret-key"
@@ -83,6 +90,7 @@ type Base struct {
 	router      *chi.Mux
 	oauthHeader string
 	dbMock      *MockDatabase
+	mediaStore  *fakeMediaStore
 }
 
 // NewBase prepares the test environment.
@@ -92,11 +100,13 @@ func NewBase(t *testing.T) *Base {
 
 	ctrl := gomock.NewController(t)
 	mock := NewMockDatabase(ctrl)
+	mediaStore := newFakeMediaStore()
+	imageSvc := media.NewService(mock, mediaStore)
 
-	categorySvc := category.NewService(mock)
-	mechanismSvc := mechanism.NewService(mock)
-	contributorSvc := contributor.NewService(mock)
-	boardgameSvc := boardgame.NewService(mock, categorySvc, mechanismSvc, contributorSvc)
+	categorySvc := category.NewService(mock, imageSvc)
+	mechanismSvc := mechanism.NewService(mock, imageSvc)
+	contributorSvc := contributor.NewService(mock, imageSvc)
+	boardgameSvc := boardgame.NewService(mock, categorySvc, mechanismSvc, contributorSvc, imageSvc)
 
 	bgController := transport.NewBoardgameController(boardgameSvc)
 	categoryController := transport.NewCategoryController(categorySvc)
@@ -124,5 +134,6 @@ func NewBase(t *testing.T) *Base {
 		router:      router,
 		oauthHeader: encrypted,
 		dbMock:      mock,
+		mediaStore:  mediaStore,
 	}
 }

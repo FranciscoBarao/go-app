@@ -8,6 +8,7 @@ import (
 	"github.com/FranciscoBarao/catalog/internal/contributor"
 	"github.com/FranciscoBarao/catalog/internal/listopt"
 	"github.com/FranciscoBarao/catalog/internal/mechanism"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -16,11 +17,12 @@ import (
 
 type BoardgameServiceSuite struct {
 	suite.Suite
-	mockDB      *MockDatabase
-	mockCat     *MockCategoryService
-	mockMech    *MockMechanismService
-	mockContrib *MockContributorService
-	service     *Service
+	mockDB           *MockDatabase
+	mockCat          *MockCategoryService
+	mockMech         *MockMechanismService
+	mockContrib      *MockContributorService
+	mockMediaService *MockMediaService
+	service          *Service
 }
 
 func (suite *BoardgameServiceSuite) SetupTest() {
@@ -29,7 +31,8 @@ func (suite *BoardgameServiceSuite) SetupTest() {
 	suite.mockCat = NewMockCategoryService(ctrl)
 	suite.mockMech = NewMockMechanismService(ctrl)
 	suite.mockContrib = NewMockContributorService(ctrl)
-	suite.service = NewService(suite.mockDB, suite.mockCat, suite.mockMech, suite.mockContrib)
+	suite.mockMediaService = NewMockMediaService(ctrl)
+	suite.service = NewService(suite.mockDB, suite.mockCat, suite.mockMech, suite.mockContrib, suite.mockMediaService)
 }
 
 func testCreateReq(name string) *CreateBoardgameRequest {
@@ -433,6 +436,87 @@ func (suite *BoardgameServiceSuite) TestDeleteBySlug() {
 	suite.mockDB.EXPECT().DeleteBoardgame(gomock.Any(), uint(1), false).Return(nil)
 
 	err := suite.service.DeleteBySlug(context.Background(), "catan", false)
+	suite.Assert().NoError(err)
+}
+
+func (suite *BoardgameServiceSuite) TestDeleteBySlug_Hard() {
+	bg := Boardgame{ID: 1, Slug: "catan", Name: "Catan", MinPlayers: 2, MaxPlayers: 4}
+	rec := media.Record{Key: "boardgame/catan/thumbnail", URL: "http://localhost:9000/catalog/boardgame/catan/thumbnail"}
+	suite.mockDB.EXPECT().GetBoardgameBySlug(gomock.Any(), "catan").Return(bg, nil)
+	suite.mockMediaService.EXPECT().ListByResource(gomock.Any(), media.ResourceBoardgame, []uint{1}).Return([]media.Record{rec}, nil)
+	suite.mockDB.EXPECT().DeleteBoardgame(gomock.Any(), uint(1), true).Return(nil)
+	suite.mockMediaService.EXPECT().DeleteBatchFromStore(gomock.Any(), []media.Record{rec})
+
+	err := suite.service.DeleteBySlug(context.Background(), "catan", true)
+	suite.Assert().NoError(err)
+}
+
+func (suite *BoardgameServiceSuite) TestPresignImage() {
+	bg := Boardgame{ID: 1, Slug: "catan", Name: "Catan", MinPlayers: 2, MaxPlayers: 4}
+	want := media.Upload{Method: "PUT", URL: "http://media.test/put", ExpiresIn: 300}
+	suite.mockDB.EXPECT().GetBoardgameBySlug(gomock.Any(), "catan").Return(bg, nil)
+	suite.mockMediaService.EXPECT().
+		Presign(gomock.Any(), media.ResourceBoardgame, uint(1), "catan", media.TypeThumbnail, "image/webp").
+		Return(want, nil)
+
+	got, err := suite.service.PresignImage(context.Background(), "catan", media.TypeThumbnail, "image/webp")
+	suite.Assert().NoError(err)
+	suite.Assert().Equal(want, got)
+}
+
+func (suite *BoardgameServiceSuite) TestPresignImage_NotFound() {
+	bg := Boardgame{ID: 1, Slug: "catan", Name: "Catan", MinPlayers: 2, MaxPlayers: 4}
+	suite.mockDB.EXPECT().GetBoardgameBySlug(gomock.Any(), "catan").Return(bg, nil)
+	suite.mockMediaService.EXPECT().
+		Presign(gomock.Any(), media.ResourceBoardgame, uint(1), "catan", media.TypeThumbnail, "image/webp").
+		Return(media.Upload{}, media.ErrNotFound)
+
+	_, err := suite.service.PresignImage(context.Background(), "catan", media.TypeThumbnail, "image/webp")
+	suite.Require().ErrorIs(err, ErrNotFound)
+	suite.Assert().NotErrorIs(err, media.ErrNotFound)
+}
+
+func (suite *BoardgameServiceSuite) TestPresignImage_Validation() {
+	bg := Boardgame{ID: 1, Slug: "catan", Name: "Catan", MinPlayers: 2, MaxPlayers: 4}
+	suite.mockDB.EXPECT().GetBoardgameBySlug(gomock.Any(), "catan").Return(bg, nil)
+	suite.mockMediaService.EXPECT().
+		Presign(gomock.Any(), media.ResourceBoardgame, uint(1), "catan", media.TypeThumbnail, "image/webp").
+		Return(media.Upload{}, media.ErrValidation)
+
+	_, err := suite.service.PresignImage(context.Background(), "catan", media.TypeThumbnail, "image/webp")
+	suite.Require().ErrorIs(err, ErrValidation)
+}
+
+func (suite *BoardgameServiceSuite) TestPresignImage_Passthrough() {
+	bg := Boardgame{ID: 1, Slug: "catan", Name: "Catan", MinPlayers: 2, MaxPlayers: 4}
+	suite.mockDB.EXPECT().GetBoardgameBySlug(gomock.Any(), "catan").Return(bg, nil)
+	suite.mockMediaService.EXPECT().
+		Presign(gomock.Any(), media.ResourceBoardgame, uint(1), "catan", media.TypeThumbnail, "image/webp").
+		Return(media.Upload{}, assert.AnError)
+
+	_, err := suite.service.PresignImage(context.Background(), "catan", media.TypeThumbnail, "image/webp")
+	suite.Assert().Equal(assert.AnError, err)
+}
+
+func (suite *BoardgameServiceSuite) TestCompleteImage() {
+	bg := Boardgame{ID: 1, Slug: "catan", Name: "Catan", MinPlayers: 2, MaxPlayers: 4}
+	want := media.Slot{URL: "http://localhost:9000/catalog/boardgame/catan/thumbnail", ContentType: media.ContentTypeWebP}
+	suite.mockDB.EXPECT().GetBoardgameBySlug(gomock.Any(), "catan").Return(bg, nil)
+	suite.mockMediaService.EXPECT().
+		Complete(gomock.Any(), media.ResourceBoardgame, uint(1), "catan", media.TypeThumbnail, "image/webp").
+		Return(want, nil)
+
+	got, err := suite.service.CompleteImage(context.Background(), "catan", media.TypeThumbnail, "image/webp")
+	suite.Assert().NoError(err)
+	suite.Assert().Equal(want, got)
+}
+
+func (suite *BoardgameServiceSuite) TestDeleteImage() {
+	bg := Boardgame{ID: 1, Slug: "catan", Name: "Catan", MinPlayers: 2, MaxPlayers: 4}
+	suite.mockDB.EXPECT().GetBoardgameBySlug(gomock.Any(), "catan").Return(bg, nil)
+	suite.mockMediaService.EXPECT().Delete(gomock.Any(), media.ResourceBoardgame, uint(1), media.TypeThumbnail).Return(nil)
+
+	err := suite.service.DeleteImage(context.Background(), "catan", media.TypeThumbnail)
 	suite.Assert().NoError(err)
 }
 

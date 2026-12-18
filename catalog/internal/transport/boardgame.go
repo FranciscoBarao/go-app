@@ -12,6 +12,7 @@ import (
 	"github.com/FranciscoBarao/catalog/internal/boardgame"
 	"github.com/FranciscoBarao/catalog/internal/listopt"
 	"github.com/FranciscoBarao/catalog/internal/logging"
+	"github.com/FranciscoBarao/catalog/internal/media"
 )
 
 //go:generate mockgen -package transport -destination boardgame_mock.go . BoardgameService
@@ -25,6 +26,9 @@ type BoardgameService interface {
 	Update(ctx context.Context, req *boardgame.UpdateBoardgameRequest, slug string) error
 	DeleteBySlug(ctx context.Context, slug string, hard bool) error
 	Rate(ctx context.Context, rating *boardgame.Rating, slug string, username string) error
+	PresignImage(ctx context.Context, slug string, typ media.Type, contentType string) (media.Upload, error)
+	CompleteImage(ctx context.Context, slug string, typ media.Type, contentType string) (media.Slot, error)
+	DeleteImage(ctx context.Context, slug string, typ media.Type) error
 }
 
 // BoardgameController handles HTTP requests for boardgame operations.
@@ -351,4 +355,142 @@ func (controller *BoardgameController) Rate(w http.ResponseWriter, r *http.Reque
 		logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("encode boardgame rating")
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// PresignImage godoc
+// @Summary 	Issues a presigned PUT URL for a boardgame image slot
+// @Tags 		boardgames
+// @Accept 		json
+// @Produce 	json
+// @Param 		slug path string true "Boardgame slug"
+// @Param 		imageType path string true "thumbnail or cover"
+// @Param 		data body media.UploadRequest true "Content type"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
+// @Success 	200 {object} media.Upload
+// @Router 		/boardgame/{slug}/images/{imageType}/uploads [post]
+func (controller *BoardgameController) PresignImage(w http.ResponseWriter, r *http.Request) {
+	typ := media.Type(getFieldFromURL(r, "imageType"))
+	if !typ.Valid() {
+		http.Error(w, "image type is not thumbnail or cover", http.StatusBadRequest)
+		return
+	}
+	var req media.UploadRequest
+	if err := decodeJSONBody(w, r, &req); err != nil {
+		switch {
+		case errors.Is(err, errBadRequest):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case errors.Is(err, errRequestTooLarge):
+			http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		default:
+			logging.FromCtx(r.Context()).Error().Err(err).Msg("decode boardgame image upload")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := validateRequest(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	slugStr := getFieldFromURL(r, "slug")
+	upload, err := controller.service.PresignImage(r.Context(), slugStr, typ, req.ContentType)
+	if err != nil {
+		switch {
+		case errors.Is(err, boardgame.ErrNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+		case errors.Is(err, boardgame.ErrValidation):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		default:
+			logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("presign boardgame image")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := render.New().JSON(w, http.StatusOK, upload); err != nil {
+		logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("encode boardgame image upload")
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// CompleteImage godoc
+// @Summary 	Completes a boardgame image upload
+// @Tags 		boardgames
+// @Accept 		json
+// @Produce 	json
+// @Param 		slug path string true "Boardgame slug"
+// @Param 		imageType path string true "thumbnail or cover"
+// @Param 		data body media.UploadRequest true "Content type"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
+// @Success 	200 {object} media.Slot
+// @Router 		/boardgame/{slug}/images/{imageType} [post]
+func (controller *BoardgameController) CompleteImage(w http.ResponseWriter, r *http.Request) {
+	typ := media.Type(getFieldFromURL(r, "imageType"))
+	if !typ.Valid() {
+		http.Error(w, "image type is not thumbnail or cover", http.StatusBadRequest)
+		return
+	}
+	var req media.UploadRequest
+	if err := decodeJSONBody(w, r, &req); err != nil {
+		switch {
+		case errors.Is(err, errBadRequest):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case errors.Is(err, errRequestTooLarge):
+			http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		default:
+			logging.FromCtx(r.Context()).Error().Err(err).Msg("decode boardgame image complete")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := validateRequest(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	slugStr := getFieldFromURL(r, "slug")
+	slot, err := controller.service.CompleteImage(r.Context(), slugStr, typ, req.ContentType)
+	if err != nil {
+		switch {
+		case errors.Is(err, boardgame.ErrNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+		case errors.Is(err, boardgame.ErrValidation):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		default:
+			logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("complete boardgame image")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := render.New().JSON(w, http.StatusOK, slot); err != nil {
+		logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("encode boardgame image slot")
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// DeleteImage godoc
+// @Summary 	Deletes a boardgame image slot
+// @Tags 		boardgames
+// @Param 		slug path string true "Boardgame slug"
+// @Param 		imageType path string true "thumbnail or cover"
+// @Param 		Authorization header string true "Insert your access token" default(Bearer <Add access token here>)
+// @Success 	204
+// @Router 		/boardgame/{slug}/images/{imageType} [delete]
+func (controller *BoardgameController) DeleteImage(w http.ResponseWriter, r *http.Request) {
+	typ := media.Type(getFieldFromURL(r, "imageType"))
+	if !typ.Valid() {
+		http.Error(w, "image type is not thumbnail or cover", http.StatusBadRequest)
+		return
+	}
+	slugStr := getFieldFromURL(r, "slug")
+	if err := controller.service.DeleteImage(r.Context(), slugStr, typ); err != nil {
+		switch {
+		case errors.Is(err, boardgame.ErrNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+		case errors.Is(err, boardgame.ErrValidation):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		default:
+			logging.FromCtx(r.Context()).Error().Err(err).Str("slug", slugStr).Msg("delete boardgame image")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

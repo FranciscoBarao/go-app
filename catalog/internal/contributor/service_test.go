@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/FranciscoBarao/catalog/internal/listopt"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/store"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
@@ -12,15 +13,17 @@ import (
 
 type ContributorServiceSuite struct {
 	suite.Suite
-	ctrl    *gomock.Controller
-	mockDB  *MockDatabase
-	service *Service
+	ctrl             *gomock.Controller
+	mockDB           *MockDatabase
+	mockMediaService *MockMediaService
+	service          *Service
 }
 
 func (suite *ContributorServiceSuite) SetupTest() {
 	suite.ctrl = gomock.NewController(suite.T())
 	suite.mockDB = NewMockDatabase(suite.ctrl)
-	suite.service = NewService(suite.mockDB)
+	suite.mockMediaService = NewMockMediaService(suite.ctrl)
+	suite.service = NewService(suite.mockDB, suite.mockMediaService)
 }
 
 func (suite *ContributorServiceSuite) TearDownTest() {
@@ -159,7 +162,11 @@ func (suite *ContributorServiceSuite) TestUpdate_NotFound() {
 
 func (suite *ContributorServiceSuite) TestDelete() {
 	ctx := context.Background()
+	existing := Contributor{ID: 1, Slug: "reiner-knizia", Name: "Reiner Knizia"}
+	suite.mockDB.EXPECT().GetContributorBySlug(ctx, "reiner-knizia").Return(existing, nil)
+	suite.mockMediaService.EXPECT().ListByResource(ctx, media.ResourceContributor, []uint{1}).Return(nil, nil)
 	suite.mockDB.EXPECT().DeleteContributor(ctx, "reiner-knizia", true).Return(nil)
+	suite.mockMediaService.EXPECT().DeleteBatchFromStore(ctx, gomock.Nil())
 
 	err := suite.service.Delete(ctx, "reiner-knizia", true)
 	suite.Assert().NoError(err)
@@ -176,6 +183,9 @@ func (suite *ContributorServiceSuite) TestDelete_NotFound() {
 
 func (suite *ContributorServiceSuite) TestDelete_StillReferenced() {
 	ctx := context.Background()
+	existing := Contributor{ID: 1, Slug: "reiner-knizia", Name: "Reiner Knizia"}
+	suite.mockDB.EXPECT().GetContributorBySlug(ctx, "reiner-knizia").Return(existing, nil)
+	suite.mockMediaService.EXPECT().ListByResource(ctx, media.ResourceContributor, []uint{1}).Return(nil, nil)
 	suite.mockDB.EXPECT().DeleteContributor(ctx, "reiner-knizia", true).Return(store.ErrForeignKey)
 
 	err := suite.service.Delete(ctx, "reiner-knizia", true)

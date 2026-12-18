@@ -61,7 +61,7 @@ func (suite *MechanismSuite) TearDownSuite() {
 }
 
 func (suite *MechanismSuite) TearDownTest() {
-	_, err := suite.admin.Exec(context.Background(), `TRUNCATE TABLE mechanisms RESTART IDENTITY CASCADE`)
+	_, err := suite.admin.Exec(context.Background(), `TRUNCATE TABLE media, mechanisms RESTART IDENTITY CASCADE`)
 	suite.Require().NoError(err)
 }
 

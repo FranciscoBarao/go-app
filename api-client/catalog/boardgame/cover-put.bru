@@ -1,0 +1,24 @@
+meta {
+  name: PUT cover
+  type: http
+  seq: 15
+}
+
+put {
+  url: {{coverUploadUrl}}
+  body: text
+  auth: none
+}
+
+headers {
+  Content-Type: image/webp
+}
+
+body:text {
+  placeholder-bytes
+}
+
+docs {
+  PUT bytes to the presigned URL from Cover uploads. No Catalog Bearer.
+  Content-Type must match the signed header.
+}

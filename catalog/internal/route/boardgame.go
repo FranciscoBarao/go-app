@@ -16,6 +16,9 @@ func AddBoardGameRouter(router chi.Router, oauthKey string, boardGameControler *
 		r.Patch("/api/boardgame/{slug}", boardGameControler.Update)
 		r.Delete("/api/boardgame/{slug}", boardGameControler.Delete)
 		r.Post("/api/boardgame/{slug}/rate", boardGameControler.Rate)
+		r.Post("/api/boardgame/{slug}/images/{imageType}/uploads", boardGameControler.PresignImage)
+		r.Post("/api/boardgame/{slug}/images/{imageType}", boardGameControler.CompleteImage)
+		r.Delete("/api/boardgame/{slug}/images/{imageType}", boardGameControler.DeleteImage)
 	})
 
 	router.Group(func(r chi.Router) {

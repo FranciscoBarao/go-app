@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+
 	"github.com/FranciscoBarao/catalog/internal/store/postgres/sql"
 
 	"github.com/jackc/pgx/v5"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/FranciscoBarao/catalog/internal/category"
 	"github.com/FranciscoBarao/catalog/internal/listopt"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/store"
 )
 
@@ -26,7 +28,13 @@ func (p *Postgres) GetCategoryBySlug(ctx context.Context, slug string) (category
 		return category.Category{}, mapPgError(ctx, err)
 	}
 	c, err := pgx.CollectOneRow(rows, scanCategoryRow)
-	return c, mapPgError(ctx, err)
+	if err != nil {
+		return category.Category{}, mapPgError(ctx, err)
+	}
+	if err := p.attachCategoryMedia(ctx, []*category.Category{&c}, media.TypeThumbnail, media.TypeCover); err != nil {
+		return category.Category{}, err
+	}
+	return c, nil
 }
 
 // GetCategoryIDBySlug retrieves only the id of an active category by slug.
@@ -52,7 +60,17 @@ func (p *Postgres) GetAllCategories(ctx context.Context, query listopt.Query) ([
 		return nil, 0, mapPgError(ctx, err)
 	}
 	categories, err := pgx.CollectRows(rows, scanCategoryRow)
-	return categories, total, mapPgError(ctx, err)
+	if err != nil {
+		return nil, 0, mapPgError(ctx, err)
+	}
+	ptrs := make([]*category.Category, len(categories))
+	for i := range categories {
+		ptrs[i] = &categories[i]
+	}
+	if err := p.attachCategoryMedia(ctx, ptrs, media.TypeThumbnail); err != nil {
+		return nil, 0, err
+	}
+	return categories, total, nil
 }
 
 // DeleteCategory soft-deletes or hard-deletes a category by slug.
@@ -62,10 +80,9 @@ func (p *Postgres) DeleteCategory(ctx context.Context, slug string, hard bool) e
 		err error
 	)
 	if hard {
-		cmd, err = p.pool.Exec(ctx, sql.HardDeleteCategory, slug)
-	} else {
-		cmd, err = p.pool.Exec(ctx, sql.SoftDeleteCategory, slug)
+		return p.hardDeleteWithMedia(ctx, sql.DeleteMediaForCategorySlug, sql.HardDeleteCategory, slug)
 	}
+	cmd, err = p.pool.Exec(ctx, sql.SoftDeleteCategory, slug)
 	if err != nil {
 		return mapPgError(ctx, err)
 	}
@@ -73,6 +90,46 @@ func (p *Postgres) DeleteCategory(ctx context.Context, slug string, hard bool) e
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+func (p *Postgres) attachCategoryMedia(ctx context.Context, items []*category.Category, types ...media.Type) error {
+	ids := make([]uint, len(items))
+	byID := make(map[uint]*category.Category, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+		byID[item.ID] = item
+	}
+	records, err := p.mediaForResources(ctx, media.ResourceCategory, ids, types...)
+	if err != nil {
+		return err
+	}
+	for _, rec := range records {
+		item := byID[rec.ResourceID]
+		if item == nil {
+			continue
+		}
+		assignSlot(&item.Thumbnail, &item.Cover, rec.Type, rec.Slot())
+	}
+	return nil
+}
+
+func (p *Postgres) hardDeleteWithMedia(ctx context.Context, mediaSQL string, deleteSQL string, slug string) error {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return mapPgError(ctx, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, mediaSQL, slug); err != nil {
+		return mapPgError(ctx, err)
+	}
+	cmd, err := tx.Exec(ctx, deleteSQL, slug)
+	if err != nil {
+		return mapPgError(ctx, err)
+	}
+	if cmd.RowsAffected() == 0 {
+		return store.ErrNotFound
+	}
+	return mapPgError(ctx, tx.Commit(ctx))
 }
 
 func scanCategoryRow(row pgx.CollectableRow) (category.Category, error) {

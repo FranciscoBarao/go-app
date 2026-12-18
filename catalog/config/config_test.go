@@ -2,6 +2,7 @@ package config
 
 import (
 	"testing"
+	"time"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/stretchr/testify/assert"
@@ -10,13 +11,18 @@ import (
 
 func TestLoad(t *testing.T) {
 	full := map[string]string{
-		"PORT":              "8080",
-		"OAUTH_KEY":         "secret-key",
-		"DATABASE_HOST":     "catalog-db",
-		"POSTGRES_USER":     "user",
-		"POSTGRES_PASSWORD": "password",
-		"DATABASE_PORT":     "5432",
-		"POSTGRES_DB":       "bg",
+		"PORT":                  "8080",
+		"OAUTH_KEY":             "secret-key",
+		"DATABASE_HOST":         "catalog-db",
+		"POSTGRES_USER":         "user",
+		"POSTGRES_PASSWORD":     "password",
+		"DATABASE_PORT":         "5432",
+		"POSTGRES_DB":           "bg",
+		"MEDIA_ENDPOINT":        "http://minio:9000",
+		"MEDIA_BUCKET":          "catalog",
+		"MEDIA_ACCESS_KEY":      "minio",
+		"MEDIA_SECRET_KEY":      "minio-secret",
+		"MEDIA_PUBLIC_BASE_URL": "http://localhost:9000/catalog",
 	}
 
 	tests := []struct {
@@ -62,6 +68,11 @@ func TestLoad(t *testing.T) {
 				"POSTGRES_PASSWORD",
 				"DATABASE_PORT",
 				"POSTGRES_DB",
+				"MEDIA_ENDPOINT",
+				"MEDIA_BUCKET",
+				"MEDIA_ACCESS_KEY",
+				"MEDIA_SECRET_KEY",
+				"MEDIA_PUBLIC_BASE_URL",
 			},
 		},
 		{
@@ -78,6 +89,11 @@ func TestLoad(t *testing.T) {
 			name:    "port out of range",
 			env:     withEnv(full, "PORT", "0"),
 			wantErr: []string{"outside 1-65535"},
+		},
+		{
+			name:    "presign ttl zero",
+			env:     withEnv(full, "MEDIA_PRESIGN_TTL", "0s"),
+			wantErr: []string{"MEDIA_PRESIGN_TTL"},
 		},
 	}
 
@@ -104,6 +120,13 @@ func TestLoad(t *testing.T) {
 				wantPath = "internal/store/postgres/migrations"
 			}
 			assert.Equal(t, wantPath, cfg.Postgres.MigrationPath)
+			assert.Equal(t, "http://minio:9000", cfg.Media.Endpoint)
+			assert.Equal(t, "catalog", cfg.Media.Bucket)
+			assert.Equal(t, "minio", cfg.Media.AccessKey)
+			assert.Equal(t, "minio-secret", cfg.Media.SecretKey)
+			assert.Equal(t, "http://localhost:9000/catalog", cfg.Media.PublicBaseURL)
+			assert.True(t, cfg.Media.UsePathStyle)
+			assert.Equal(t, 5*time.Minute, cfg.Media.PresignTTL)
 		})
 	}
 }
@@ -149,6 +172,11 @@ func TestLoadReadsProcessEnvironment(t *testing.T) {
 	t.Setenv("POSTGRES_PASSWORD", "password")
 	t.Setenv("DATABASE_PORT", "5432")
 	t.Setenv("POSTGRES_DB", "bg")
+	t.Setenv("MEDIA_ENDPOINT", "http://minio:9000")
+	t.Setenv("MEDIA_BUCKET", "catalog")
+	t.Setenv("MEDIA_ACCESS_KEY", "minio")
+	t.Setenv("MEDIA_SECRET_KEY", "minio-secret")
+	t.Setenv("MEDIA_PUBLIC_BASE_URL", "http://localhost:9000/catalog")
 	t.Setenv("LOG_LEVEL", "warn")
 
 	cfg, err := Load()

@@ -8,7 +8,7 @@ Provide a single, authoritative source for "what a boardgame is" — its attribu
 
 ### Scope
 
-- **In scope:** boardgames and expansions, their descriptive attributes, classification (categories, mechanisms), industry credits (contributors), and CRUD + list/sort/filter over all of the above.
+- **In scope:** boardgames and expansions, their descriptive attributes, classification (categories, mechanisms), industry credits (contributors), official thumbnail/cover slots, and CRUD + list/sort/filter over all of the above.
 - **Out of scope:** pricing, stock, orders, user accounts, and reviews. Those belong to other services.
 
 ### Design notes
@@ -64,6 +64,14 @@ erDiagram
         string role
         int credit_order
     }
+    MEDIA {
+        string key PK
+        string type PK
+        string resource_type
+        uint resource_id
+        string url
+        string content_type
+    }
 ```
 
 | Relationship              | Cardinality                   | Backed by                                          |
@@ -101,7 +109,21 @@ These apply consistently across all endpoints unless noted otherwise.
 
 ### Authentication
 
-GET, GetAll, and QUERY are public. POST, PATCH, DELETE, and Rate require `Authorization: Bearer` with a token from user-management (`POST /api/login` or `POST /api/auth`). Catalog and user-management must share `OAUTH_KEY`.
+GET, GetAll, and QUERY are public. POST, PATCH, DELETE, Rate, and image uploads/complete/delete require `Authorization: Bearer` with a token from user-management (`POST /api/login` or `POST /api/auth`). Catalog and user-management must share `OAUTH_KEY`. The presigned media PUT is authorized by its query signature, not Bearer.
+
+### Images
+
+Official slots are `thumbnail` and `cover`. Postgres stores a `media` row; bytes live in S3-compatible media storage. Create the resource first, then:
+
+1. `POST /api/{resource}/{slug}/images/{thumbnail|cover}/uploads` with `{ "content_type": "image/webp" }` (Bearer). Allowed types: `image/jpeg`, `image/png`, `image/webp`.
+2. PUT the bytes to the returned `url` with the signed `Content-Type`. No Catalog Bearer.
+3. `POST /api/{resource}/{slug}/images/{thumbnail|cover}` to complete.
+
+List includes `thumbnail` only. Get includes `thumbnail` and `cover` when those rows exist. Cover is accepted on all four resources; the default client surface uses cover on boardgame only (box vs table layout). Taxonomy examples are thumbnail-only.
+
+DELETE the image route clears the slot. Soft-delete keeps `media` rows. Hard-delete removes the rows, then best-effort deletes stored objects.
+
+Uploads require OAuth and an allowed content-type. Catalog does not inspect bytes in this pass. Full constraints: [media-storage architecture](../core/docs/architecture/media-storage.md).
 
 ### Errors
 
@@ -247,6 +269,9 @@ Only `name`, `min_players`, and `max_players` are required.
 | PATCH  | `/api/boardgame/{slug}`           | Partial update                              |
 | DELETE | `/api/boardgame/{slug}`           | Soft delete (`?hard=true` to hard delete)   |
 | POST   | `/api/boardgame/{slug}/rate`      | Rate a boardgame                            |
+| POST   | `/api/boardgame/{slug}/images/{imageType}/uploads` | Presign a PUT URL (`thumbnail` or `cover`) |
+| POST   | `/api/boardgame/{slug}/images/{imageType}`         | Complete after the client PUT              |
+| DELETE | `/api/boardgame/{slug}/images/{imageType}`         | Clear a slot                               |
 
 #### Examples
 
@@ -280,6 +305,17 @@ curl -X DELETE "localhost:8081/api/boardgame/catan?hard=true" \
 
 # Include soft-deleted rows in a list
 curl "localhost:8081/api/boardgame?include_deleted=true"
+
+# Upload a thumbnail (create the boardgame first)
+curl -X POST localhost:8081/api/boardgame/catan/images/thumbnail/uploads \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <token>' \
+  -d '{"content_type":"image/webp"}'
+# PUT the file to the returned url with the signed Content-Type (no Bearer)
+curl -X POST localhost:8081/api/boardgame/catan/images/thumbnail \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <token>' \
+  -d '{"content_type":"image/webp"}'
 ```
 
 ### Category & Mechanism
@@ -303,6 +339,9 @@ Only `name` is required; the slug is derived from it.
 | QUERY  | `/api/category`        | Same, with the request in a JSON body       |
 | GET    | `/api/category/{slug}` | Fetch by slug                               |
 | DELETE | `/api/category/{slug}` | Soft delete (`?hard=true` to hard delete)   |
+| POST   | `/api/category/{slug}/images/{imageType}/uploads` | Presign a PUT URL (`thumbnail` or `cover`) |
+| POST   | `/api/category/{slug}/images/{imageType}`         | Complete after the client PUT              |
+| DELETE | `/api/category/{slug}/images/{imageType}`         | Clear a slot                               |
 
 See [Listing, filtering, sorting & pagination](#listing-filtering-sorting--pagination) for the parameters, body, and envelope shape.
 
@@ -313,6 +352,9 @@ curl -X POST localhost:8081/api/category -H 'Content-Type: application/json' -H 
 curl "localhost:8081/api/mechanism?sort=name.asc"
 curl localhost:8081/api/category/economic
 curl -X DELETE "localhost:8081/api/mechanism/trading?hard=true" -H 'Authorization: Bearer <token>'
+curl -X POST localhost:8081/api/category/economic/images/thumbnail/uploads \
+  -H 'Content-Type: application/json' -H 'Authorization: Bearer <token>' \
+  -d '{"content_type":"image/webp"}'
 ```
 
 ### Contributor
@@ -337,6 +379,9 @@ Only `name` is required.
 | GET    | `/api/contributors/{slug}` | Fetch by slug                               |
 | PATCH  | `/api/contributors/{slug}` | Partial update                              |
 | DELETE | `/api/contributors/{slug}` | Soft delete (`?hard=true` to hard delete)   |
+| POST   | `/api/contributors/{slug}/images/{imageType}/uploads` | Presign a PUT URL (`thumbnail` or `cover`) |
+| POST   | `/api/contributors/{slug}/images/{imageType}`         | Complete after the client PUT              |
+| DELETE | `/api/contributors/{slug}/images/{imageType}`         | Clear a slot                               |
 
 A contributor is linked to a boardgame through a **contribution** in the boardgame's create/update body, using one of the supported roles:
 

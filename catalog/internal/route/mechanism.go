@@ -18,6 +18,9 @@ func AddMechanismRouter(router chi.Router, oauthKey string, mechanismController 
 			r.Use(oauth.Authorize(oauthKey, nil))
 			r.Post("/", mechanismController.Create)
 			r.Delete("/{slug}", mechanismController.Delete)
+			r.Post("/{slug}/images/{imageType}/uploads", mechanismController.PresignImage)
+			r.Post("/{slug}/images/{imageType}", mechanismController.CompleteImage)
+			r.Delete("/{slug}/images/{imageType}", mechanismController.DeleteImage)
 		})
 	})
 }

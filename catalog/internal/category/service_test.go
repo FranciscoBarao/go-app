@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/FranciscoBarao/catalog/internal/listopt"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/store"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
@@ -12,15 +13,17 @@ import (
 
 type CategoryServiceSuite struct {
 	suite.Suite
-	ctrl    *gomock.Controller
-	mockDB  *MockDatabase
-	service *Service
+	ctrl             *gomock.Controller
+	mockDB           *MockDatabase
+	mockMediaService *MockMediaService
+	service          *Service
 }
 
 func (suite *CategoryServiceSuite) SetupTest() {
 	suite.ctrl = gomock.NewController(suite.T())
 	suite.mockDB = NewMockDatabase(suite.ctrl)
-	suite.service = NewService(suite.mockDB)
+	suite.mockMediaService = NewMockMediaService(suite.ctrl)
+	suite.service = NewService(suite.mockDB, suite.mockMediaService)
 }
 
 func (suite *CategoryServiceSuite) TearDownTest() {
@@ -115,7 +118,11 @@ func (suite *CategoryServiceSuite) TestDelete() {
 
 func (suite *CategoryServiceSuite) TestDelete_Hard() {
 	ctx := context.Background()
+	existing := Category{ID: 1, Slug: "strategy", Name: "Strategy"}
+	suite.mockDB.EXPECT().GetCategoryBySlug(ctx, "strategy").Return(existing, nil)
+	suite.mockMediaService.EXPECT().ListByResource(ctx, media.ResourceCategory, []uint{1}).Return(nil, nil)
 	suite.mockDB.EXPECT().DeleteCategory(ctx, "strategy", true).Return(nil)
+	suite.mockMediaService.EXPECT().DeleteBatchFromStore(ctx, gomock.Nil())
 
 	err := suite.service.Delete(ctx, "strategy", true)
 	suite.Assert().NoError(err)

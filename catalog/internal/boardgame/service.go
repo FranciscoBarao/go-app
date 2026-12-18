@@ -10,11 +10,12 @@ import (
 	"github.com/FranciscoBarao/catalog/internal/listopt"
 	"github.com/FranciscoBarao/catalog/internal/logging"
 	"github.com/FranciscoBarao/catalog/internal/mechanism"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/slug"
 	"github.com/FranciscoBarao/catalog/internal/store"
 )
 
-//go:generate mockgen -package boardgame -destination service_mock.go . Database,CategoryService,MechanismService,ContributorService
+//go:generate mockgen -package boardgame -destination service_mock.go . Database,CategoryService,MechanismService,ContributorService,MediaService
 
 // Errors returned by the boardgame service. Transport maps them to HTTP status codes.
 var (
@@ -57,15 +58,23 @@ type Service struct {
 	categorySvc    CategoryService
 	mechanismSvc   MechanismService
 	contributorSvc ContributorService
+	images         MediaService
 }
 
 // NewService creates a new boardgame Service.
-func NewService(db Database, catSvc CategoryService, mechSvc MechanismService, contribSvc ContributorService) *Service {
+func NewService(
+	db Database,
+	catSvc CategoryService,
+	mechSvc MechanismService,
+	contribSvc ContributorService,
+	images MediaService,
+) *Service {
 	return &Service{
 		db:             db,
 		categorySvc:    catSvc,
 		mechanismSvc:   mechSvc,
 		contributorSvc: contribSvc,
+		images:         images,
 	}
 }
 
@@ -103,17 +112,19 @@ func (svc *Service) Create(ctx context.Context, req *CreateBoardgameRequest, par
 
 	dto := newCreateBoardgameDTO(req, slugStr, parentID, categoryIDs, mechanismIDs, contributions)
 	bg, err := svc.db.CreateBoardgame(ctx, dto)
-	switch {
-	case err == nil:
-		logging.FromCtx(ctx).Info().Str("slug", bg.Slug).Msg("boardgame created")
-		return bg, nil
-	case errors.Is(err, store.ErrAlreadyExists):
-		return Boardgame{}, fmt.Errorf("boardgame %q: %w", slugStr, ErrAlreadyExists)
-	case errors.Is(err, store.ErrForeignKey):
-		return Boardgame{}, fmt.Errorf("boardgame %q: %w", slugStr, ErrMissingReference)
-	default:
-		return Boardgame{}, fmt.Errorf("create boardgame %q: internal error", slugStr)
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrAlreadyExists):
+			return Boardgame{}, fmt.Errorf("boardgame %q: %w", slugStr, ErrAlreadyExists)
+		case errors.Is(err, store.ErrForeignKey):
+			return Boardgame{}, fmt.Errorf("boardgame %q: %w", slugStr, ErrMissingReference)
+		default:
+			return Boardgame{}, fmt.Errorf("create boardgame %q: internal error", slugStr)
+		}
 	}
+
+	logging.FromCtx(ctx).Info().Str("slug", bg.Slug).Msg("boardgame created")
+	return bg, nil
 }
 
 // ensureUniqueSlug derives a slug from name, rejects empty slugs, and fails on collision with an active boardgame.
@@ -210,19 +221,21 @@ func (svc *Service) Update(ctx context.Context, req *UpdateBoardgameRequest, slu
 	}
 
 	err = svc.db.UpdateBoardgameWithAssociations(ctx, &bg, assoc)
-	switch {
-	case err == nil:
-		logging.FromCtx(ctx).Info().Str("slug", slugStr).Msg("boardgame updated")
-		return nil
-	case errors.Is(err, store.ErrNotFound):
-		return fmt.Errorf("boardgame %q: %w", slugStr, ErrNotFound)
-	case errors.Is(err, store.ErrAlreadyExists):
-		return fmt.Errorf("boardgame %q: %w", slugStr, ErrAlreadyExists)
-	case errors.Is(err, store.ErrForeignKey):
-		return fmt.Errorf("boardgame %q: %w", slugStr, ErrMissingReference)
-	default:
-		return fmt.Errorf("update boardgame %q: internal error", slugStr)
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return fmt.Errorf("boardgame %q: %w", slugStr, ErrNotFound)
+		case errors.Is(err, store.ErrAlreadyExists):
+			return fmt.Errorf("boardgame %q: %w", slugStr, ErrAlreadyExists)
+		case errors.Is(err, store.ErrForeignKey):
+			return fmt.Errorf("boardgame %q: %w", slugStr, ErrMissingReference)
+		default:
+			return fmt.Errorf("update boardgame %q: internal error", slugStr)
+		}
 	}
+
+	logging.FromCtx(ctx).Info().Str("slug", slugStr).Msg("boardgame updated")
+	return nil
 }
 
 // DeleteBySlug soft-deletes or hard-deletes a boardgame.
@@ -231,16 +244,32 @@ func (svc *Service) DeleteBySlug(ctx context.Context, slugStr string, hard bool)
 	if err != nil {
 		return err
 	}
-	err = svc.db.DeleteBoardgame(ctx, bg.ID, hard)
-	switch {
-	case err == nil:
-		logging.FromCtx(ctx).Info().Str("slug", slugStr).Bool("hard", hard).Msg("boardgame deleted")
-		return nil
-	case errors.Is(err, store.ErrNotFound):
-		return fmt.Errorf("boardgame %q: %w", slugStr, ErrNotFound)
-	default:
-		return fmt.Errorf("delete boardgame %q: internal error", slugStr)
+	var records []media.Record
+	if hard {
+		ids := []uint{bg.ID}
+		for _, expansion := range bg.Expansions {
+			ids = append(ids, expansion.ID)
+		}
+		records, err = svc.images.ListByResource(ctx, media.ResourceBoardgame, ids)
+		if err != nil {
+			return err
+		}
 	}
+	err = svc.db.DeleteBoardgame(ctx, bg.ID, hard)
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return fmt.Errorf("boardgame %q: %w", slugStr, ErrNotFound)
+		default:
+			return fmt.Errorf("delete boardgame %q: internal error", slugStr)
+		}
+	}
+
+	if hard {
+		svc.images.DeleteBatchFromStore(ctx, records)
+	}
+	logging.FromCtx(ctx).Info().Str("slug", slugStr).Bool("hard", hard).Msg("boardgame deleted")
+	return nil
 }
 
 // Rate validates the boardgame exists and sets the username on the rating.

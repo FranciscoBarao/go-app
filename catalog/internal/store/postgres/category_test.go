@@ -116,7 +116,7 @@ func (suite *CategorySuite) TestDelete_NotFound() {
 }
 
 func (suite *CategorySuite) TestDelete_ForeignKey() {
-	db := &Postgres{pool: &fakeDB{execErr: pgError(foreignKeyViolationCode)}}
+	db := &Postgres{pool: &fakeDB{tx: &fakeTx{execErrs: []error{nil, pgError(foreignKeyViolationCode)}}}}
 
 	err := db.DeleteCategory(context.Background(), "strategy", true)
 

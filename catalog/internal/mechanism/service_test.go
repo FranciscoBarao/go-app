@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/FranciscoBarao/catalog/internal/listopt"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/store"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
@@ -12,15 +13,17 @@ import (
 
 type MechanismServiceSuite struct {
 	suite.Suite
-	ctrl    *gomock.Controller
-	mockDB  *MockDatabase
-	service *Service
+	ctrl             *gomock.Controller
+	mockDB           *MockDatabase
+	mockMediaService *MockMediaService
+	service          *Service
 }
 
 func (suite *MechanismServiceSuite) SetupTest() {
 	suite.ctrl = gomock.NewController(suite.T())
 	suite.mockDB = NewMockDatabase(suite.ctrl)
-	suite.service = NewService(suite.mockDB)
+	suite.mockMediaService = NewMockMediaService(suite.ctrl)
+	suite.service = NewService(suite.mockDB, suite.mockMediaService)
 }
 
 func (suite *MechanismServiceSuite) TearDownTest() {
@@ -114,7 +117,11 @@ func (suite *MechanismServiceSuite) TestDelete() {
 
 func (suite *MechanismServiceSuite) TestDelete_Hard() {
 	ctx := context.Background()
+	existing := Mechanism{ID: 1, Slug: "worker-placement", Name: "Worker Placement"}
+	suite.mockDB.EXPECT().GetMechanismBySlug(ctx, "worker-placement").Return(existing, nil)
+	suite.mockMediaService.EXPECT().ListByResource(ctx, media.ResourceMechanism, []uint{1}).Return(nil, nil)
 	suite.mockDB.EXPECT().DeleteMechanism(ctx, "worker-placement", true).Return(nil)
+	suite.mockMediaService.EXPECT().DeleteBatchFromStore(ctx, gomock.Nil())
 
 	err := suite.service.Delete(ctx, "worker-placement", true)
 	suite.Assert().NoError(err)

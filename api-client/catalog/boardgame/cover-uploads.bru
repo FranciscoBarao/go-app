@@ -1,0 +1,33 @@
+meta {
+  name: Cover uploads
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{catalogBaseUrl}}/api/boardgame/{{boardgameSlug}}/images/cover/uploads
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "content_type": "image/webp"
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.url) {
+    bru.setEnvVar("coverUploadUrl", res.body.url);
+  }
+}
+
+docs {
+  Issues a presigned PUT URL for the boardgame cover (table layout). Create the boardgame first.
+  Requires Authorization: Bearer {{token}}.
+}

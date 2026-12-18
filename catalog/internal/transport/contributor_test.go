@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/FranciscoBarao/catalog/internal/contributor"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
@@ -216,6 +217,54 @@ func (suite *ContributorControllerSuite) TestDelete_StoreError() {
 	rec := httptest.NewRecorder()
 	suite.controller.Delete(rec, req)
 	suite.Equal(http.StatusInternalServerError, rec.Code)
+}
+
+func (suite *ContributorControllerSuite) TestPresignImage() {
+	want := media.Upload{Method: "PUT", URL: "http://media.test/put", ExpiresIn: 300}
+	suite.mockSvc.EXPECT().PresignImage(gomock.Any(), "klaus-teuber", media.TypeThumbnail, "image/webp").Return(want, nil)
+
+	req := withRouteParams(
+		httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"content_type":"image/webp"}`)),
+		"slug", "klaus-teuber", "imageType", "thumbnail",
+	)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	suite.controller.PresignImage(rec, req)
+	suite.Equal(http.StatusOK, rec.Code)
+}
+
+func (suite *ContributorControllerSuite) TestPresignImage_InvalidType() {
+	req := withRouteParams(
+		httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"content_type":"image/webp"}`)),
+		"slug", "klaus-teuber", "imageType", "gallery",
+	)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	suite.controller.PresignImage(rec, req)
+	suite.Equal(http.StatusBadRequest, rec.Code)
+}
+
+func (suite *ContributorControllerSuite) TestCompleteImage() {
+	want := media.Slot{URL: "http://localhost:9000/catalog/contributor/klaus-teuber/thumbnail", ContentType: media.ContentTypeWebP}
+	suite.mockSvc.EXPECT().CompleteImage(gomock.Any(), "klaus-teuber", media.TypeThumbnail, "image/webp").Return(want, nil)
+
+	req := withRouteParams(
+		httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"content_type":"image/webp"}`)),
+		"slug", "klaus-teuber", "imageType", "thumbnail",
+	)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	suite.controller.CompleteImage(rec, req)
+	suite.Equal(http.StatusOK, rec.Code)
+}
+
+func (suite *ContributorControllerSuite) TestDeleteImage() {
+	suite.mockSvc.EXPECT().DeleteImage(gomock.Any(), "klaus-teuber", media.TypeThumbnail).Return(nil)
+
+	req := withRouteParams(httptest.NewRequest(http.MethodDelete, "/", nil), "slug", "klaus-teuber", "imageType", "thumbnail")
+	rec := httptest.NewRecorder()
+	suite.controller.DeleteImage(rec, req)
+	suite.Equal(http.StatusNoContent, rec.Code)
 }
 
 func TestContributorControllerSuite(t *testing.T) {

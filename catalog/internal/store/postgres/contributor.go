@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+
 	"github.com/FranciscoBarao/catalog/internal/store/postgres/sql"
 
 	"github.com/jackc/pgx/v5"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/FranciscoBarao/catalog/internal/contributor"
 	"github.com/FranciscoBarao/catalog/internal/listopt"
+	"github.com/FranciscoBarao/catalog/internal/media"
 	"github.com/FranciscoBarao/catalog/internal/store"
 )
 
@@ -33,7 +35,13 @@ func (p *Postgres) GetContributorBySlug(ctx context.Context, slug string) (contr
 		return contributor.Contributor{}, mapPgError(ctx, err)
 	}
 	c, err := pgx.CollectOneRow(rows, scanContributorRow)
-	return c, mapPgError(ctx, err)
+	if err != nil {
+		return contributor.Contributor{}, mapPgError(ctx, err)
+	}
+	if err := p.attachContributorMedia(ctx, []*contributor.Contributor{&c}, media.TypeThumbnail, media.TypeCover); err != nil {
+		return contributor.Contributor{}, err
+	}
+	return c, nil
 }
 
 // GetContributorIDBySlug retrieves only the id of an active contributor by slug.
@@ -59,7 +67,17 @@ func (p *Postgres) GetAllContributors(ctx context.Context, query listopt.Query) 
 		return nil, 0, mapPgError(ctx, err)
 	}
 	contributors, err := pgx.CollectRows(rows, scanContributorRow)
-	return contributors, total, mapPgError(ctx, err)
+	if err != nil {
+		return nil, 0, mapPgError(ctx, err)
+	}
+	ptrs := make([]*contributor.Contributor, len(contributors))
+	for i := range contributors {
+		ptrs[i] = &contributors[i]
+	}
+	if err := p.attachContributorMedia(ctx, ptrs, media.TypeThumbnail); err != nil {
+		return nil, 0, err
+	}
+	return contributors, total, nil
 }
 
 // DeleteContributor soft-deletes or hard-deletes a contributor.
@@ -69,15 +87,35 @@ func (p *Postgres) DeleteContributor(ctx context.Context, slug string, hard bool
 		err error
 	)
 	if hard {
-		cmd, err = p.pool.Exec(ctx, sql.HardDeleteContributor, slug)
-	} else {
-		cmd, err = p.pool.Exec(ctx, sql.SoftDeleteContributor, slug)
+		return p.hardDeleteWithMedia(ctx, sql.DeleteMediaForContributorSlug, sql.HardDeleteContributor, slug)
 	}
+	cmd, err = p.pool.Exec(ctx, sql.SoftDeleteContributor, slug)
 	if err != nil {
 		return mapPgError(ctx, err)
 	}
 	if cmd.RowsAffected() == 0 {
 		return store.ErrNotFound
+	}
+	return nil
+}
+
+func (p *Postgres) attachContributorMedia(ctx context.Context, items []*contributor.Contributor, types ...media.Type) error {
+	ids := make([]uint, len(items))
+	byID := make(map[uint]*contributor.Contributor, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+		byID[item.ID] = item
+	}
+	records, err := p.mediaForResources(ctx, media.ResourceContributor, ids, types...)
+	if err != nil {
+		return err
+	}
+	for _, rec := range records {
+		item := byID[rec.ResourceID]
+		if item == nil {
+			continue
+		}
+		assignSlot(&item.Thumbnail, &item.Cover, rec.Type, rec.Slot())
 	}
 	return nil
 }
